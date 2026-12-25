@@ -27,7 +27,7 @@ export const RELEASE_NOTES: ReleaseNoteItem[] = [
   {
     file: 'v8.0.0.md',
     title: 'Version 8.0.0',
-    summary: '8.0.0 三端正式版：继承预览版全部内容，补齐电脑版与安卓版；新增设置内更新日志与 Android 专项修复。',
+    summary: '8.0.0 正式发布：Office Studio、Skills v2、文件管理、设置内更新日志与 AI 生成标识等升级。',
     date: '2026-12-25'
   },
   {
