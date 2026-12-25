@@ -25,6 +25,12 @@ export interface ReleaseNoteItem {
 
 export const RELEASE_NOTES: ReleaseNoteItem[] = [
   {
+    file: 'v8.0.0.md',
+    title: 'Version 8.0.0',
+    summary: '8.0.0 三端正式版：继承预览版全部内容，补齐电脑版与安卓版；新增设置内更新日志与 Android 专项修复。',
+    date: '2026-12-25'
+  },
+  {
     file: 'v8.0.0-preview.md',
     title: 'Version 8.0.0-preview',
     summary: '8.0.0 预览：Office Studio、Skills v2、文件管理、AI生成标识、一句话总结与 Harness 内核升级；仅鸿蒙版发布包，Windows / Android 开发中。',
