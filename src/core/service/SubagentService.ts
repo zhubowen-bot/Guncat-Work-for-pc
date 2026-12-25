@@ -6,8 +6,10 @@ import { common } from '@kit.AbilityKit';
 import { AgentLoopService, LoopMessage, LoopTurnCallbacks, LoopTurnResult,
   ToolImageAttachment } from './AgentLoopService';
 import { WorkFileService, ToolExecResult } from './WorkFileService';
-import { WorkspaceInstructionsService } from './WorkspaceInstructionsService';
 import { SpillStore } from './SpillStore';
+import { WorkspaceInstructionsService } from './WorkspaceInstructionsService';
+import { SkillRuntime } from '../common/SkillRuntime';
+import { RUN_COMMAND_TOOL_NAME } from './CommandService';
 import { ToolCallRecord } from '../model/ToolCallRecord';
 import { ApiConfig } from '../model/ApiConfig';
 import { AbortSignal } from '../common/Types';
@@ -70,7 +72,7 @@ export class SubagentService {
   // 避免并行子代理互相覆盖同名文件。
   // instructionsSection 为工作区项目指令整段: 主代理每轮从运行时快照拿到它, 但子代理没有快照
   // (消息只有 system + 一条子任务), 不显式带上就会做出「主代理守约定、子代理不守」的分裂结果。
-  private static buildSubagentPrompt(outputDir: string, instructionsSection: string): string {
+  private static buildSubagentPrompt(outputDir: string, instructionsSection: string = ''): string {
     let base: string = AgentLoopService.buildWorkSystemPrompt();
     let extra: string[] = [];
     if (instructionsSection !== '') {
@@ -141,7 +143,11 @@ export class SubagentService {
   private static excludedTools(): string[] {
     return ['subagent', 'ask_user_question',
       'schedule_create', 'schedule_delete', 'schedule_list',
-      'goal_create', 'goal_update', 'todo_write'];
+      'goal_create', 'goal_update', 'todo_write', 'select_artifacts',
+      // run_command / run_python 能读写整个会话工作区, 子代理的产出目录隔离约束不住它们
+      RUN_COMMAND_TOOL_NAME, Constants.WORK_PY_TOOL_NAME,
+      // 子代理没有 shell/run_python，释放技能脚本无意义且会写到主工作区根，直接不提供
+      'extract_skill_assets'];
   }
 
   private static filteredToolDefs(): Record<string, Object>[] {
@@ -193,12 +199,16 @@ export class SubagentService {
       }, 100);
     }
     let messages: LoopMessage[] = [];
-    // 子代理与主任务同工作区, 因此同样带上项目指令整段(读不到文件时为空串, 不加这一段)
-    let instructionsSection: string =
-      WorkspaceInstructionsService.render(WorkFileService.workspaceRoot(context, convId)).section;
-    messages.push(LoopMessage.system(
-      SubagentService.buildSubagentPrompt(effectiveOutputDir, instructionsSection)));
+    messages.push(LoopMessage.system(SubagentService.buildSubagentPrompt(effectiveOutputDir)));
     messages.push(LoopMessage.user('【子任务】' + description + '\n\n【执行指令】\n' + prompt));
+    // 子代理与主任务同工作区: 同样把最新的项目指令(单文件优先, 24000 字符/96KB)作为
+    // 独立 user 消息带给子代理, 避免「主代理守约定、子代理不守」的分裂结果。
+    let instructionsSection: string = WorkspaceInstructionsService.sanitizeRendered(
+      WorkFileService.loadProjectInstructions(context, convId)
+    );
+    if (instructionsSection !== '') {
+      messages.push(LoopMessage.user(instructionsSection));
+    }
     let finalText: string = '';
     let stepsUsed: number = 0;
     try {
@@ -239,11 +249,15 @@ export class SubagentService {
           calls[i].schemaError = exec.schemaError;
           calls[i].result = SubagentService.capResult(context, convId, exec.output,
             calls[i].name, execStart);
-          if (exec.imageDataUrl !== '') {
+          if (exec.imageDataUrl !== '' || exec.imageBytes !== null || exec.imageUrl !== '') {
             let attachment: ToolImageAttachment = new ToolImageAttachment();
             attachment.toolName = calls[i].name;
             attachment.argsJson = calls[i].argsJson;
             attachment.imageDataUrl = exec.imageDataUrl;
+            attachment.imageBytes = exec.imageBytes;
+            attachment.imageMime = exec.imageMime;
+            attachment.imageName = exec.imageName;
+            attachment.imageUrl = exec.imageUrl;
             attachment.note = exec.output;
             imageAttachments.push(attachment);
           }
@@ -303,7 +317,8 @@ export class SubagentService {
   // 工具结果截断 + 溢出暂存(与主循环 applyToolResult 同策略, 简化为独立实现)
   private static capResult(context: common.UIAbilityContext, convId: string,
     output: string, toolName: string, execStart: number): string {
-    if (output.length <= Constants.WORK_RESULT_MAX_CHARS) {
+    let limit: number = SkillRuntime.resultLimit(toolName);
+    if (output.length <= limit) {
       return output;
     }
     let root: string = WorkFileService.workspaceRoot(context, convId);

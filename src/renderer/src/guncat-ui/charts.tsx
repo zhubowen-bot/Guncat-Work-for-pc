@@ -4,7 +4,7 @@
 // 调色板、数值格式化），所以两种形态的数据表现是一致的；
 // 只有"画"这一步换成了 SVG。
 import { useEffect, useRef, useState } from 'react'
-import { UiChartGeom, UiBox, UiScale, UiPoint, UiPalette, UiNum } from '@core/common/GuncatUiPaint'
+import { UiChartGeom, UiBox, UiScale, UiPoint, UiPalette, UiNum, UiPieLegend } from '@core/common/GuncatUiPaint'
 
 export interface SeriesData {
   category: string
@@ -268,8 +268,9 @@ export function HorizontalBarChartView({
                   marginBottom: 3
                 }}
               >
-                <span>{label}</span>
-                <span style={{ fontWeight: 600 }}>{UiNum.value(value)}</span>
+                {/* 长名称完整换行、不截断; 数值列不参与收缩, 避免被长名称挤掉 */}
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label}</span>
+                <span style={{ fontWeight: 600, flexShrink: 0 }}>{UiNum.value(value)}</span>
               </div>
               <div
                 style={{
@@ -302,11 +303,14 @@ export function HorizontalBarChartView({
 export function PieChartView({
   labels,
   values,
-  variant
+  variant,
+  unit = ''
 }: {
   labels: string[]
   values: number[]
   variant?: string
+  // 第 4 个位置参数 unit(可选): 数值单位; 旧的三参程序不传时只显示百分比。
+  unit?: string
 }) {
   const [ref, width] = useWidth(320)
   if (values.length === 0) {
@@ -319,14 +323,19 @@ export function PieChartView({
   const donut = variant === 'donut' || variant === 'ring'
   const ratios = UiChartGeom.ratios(values)
   const starts = UiChartGeom.startRatios(ratios)
-  const total = values.reduce((a, b) => a + b, 0)
+  // 合计/图例口径对齐上游: 只统计正数; 有 unit 才显示「带单位的具体值 · 百分比」,
+  // 没有 unit 只显示百分比(不摆没有单位的裸数值); 环形中心合计在有 unit 时带单位。
+  const total = UiPieLegend.total(values)
+  const rows = UiPieLegend.rows(labels, values, unit)
 
   return (
     <div className="gui-chart" ref={ref}>
       <svg width={size} height={size}>
         {ratios.map((r, i) => {
           const color = UiPalette.category(i)
-          const label = labels[i] ?? `#${i + 1}`
+          const row = rows[i]
+          const label = row !== undefined ? row.label : `#${i + 1}`
+          const tip = UiPieLegend.tooltip(label, values[i] ?? 0, total, unit)
           return donut ? (
             <path
               key={i}
@@ -335,36 +344,49 @@ export function PieChartView({
               strokeWidth={outer * 0.36}
               fill="none"
             >
-              <title>{`${label}: ${UiNum.value(values[i])}（${UiNum.percent(values[i], total)}）`}</title>
+              <title>{tip}</title>
             </path>
           ) : (
             <path key={i} d={UiChartGeom.wedgeAt(cx, cy, outer, starts[i], r)} fill={color}>
-              <title>{`${label}: ${UiNum.value(values[i])}（${UiNum.percent(values[i], total)}）`}</title>
+              <title>{tip}</title>
             </path>
           )
         })}
         {donut ? (
-          <text
-            x={cx}
-            y={cy}
-            textAnchor="middle"
-            dominantBaseline="middle"
-            fontSize={15}
-            fontWeight={600}
-            fill="currentColor"
-          >
-            {UiNum.compact(total)}
-          </text>
+          <>
+            <text
+              x={cx}
+              y={cy - 6}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize={16}
+              fontWeight={600}
+              fill="currentColor"
+            >
+              {UiPieLegend.totalText(values)}
+            </text>
+            <text
+              x={cx}
+              y={cy + 11}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize={10}
+              style={{ fill: 'var(--text-muted)' }}
+            >
+              {UiPieLegend.totalCaption(unit)}
+            </text>
+          </>
         ) : null}
       </svg>
-      <div className="gui-chart__legend">
-        {labels.map((label, i) => (
+      <div className="gui-chart__legend gui-pie__legend">
+        {rows.map((row, i) => (
           <span className="gui-chart__legend-item" key={i}>
             <span
               className="gui-chart__swatch"
               style={{ background: UiPalette.category(i) }}
             />
-            {label}
+            <span className="gui-chart__legend-label">{row.label}</span>
+            <span className="gui-chart__legend-value">{row.inlineValue}</span>
           </span>
         ))}
       </div>
@@ -433,6 +455,55 @@ export function RadialChartView({
 
 // ===== 雷达图（多维对比） =====
 
+// 桌面宽屏下的雷达画布: 220 的绘图盒 + 四周留白, 给贴顶点的维度名留出空间。
+// 维度名按 UiChartGeom.radarLabelBoxes() 的定位框摆放: 顶部居中、左右按边缘对齐,
+// 标签在各自框内居中并完整换行(过长就折成多行, 不截断)。
+const RADAR_LAYOUT = {
+  box: 220,
+  radius: 70,
+  canvasW: 320,
+  canvasH: 260,
+  labelW: 76,
+  labelH: 44,
+  labelGap: 6,
+  fontSize: 10.5,
+  lineHeight: 14
+}
+
+// 估算单行文本宽度并折行(中文/全角按 1 个字号、大写字母略窄、空格最窄)。
+// 仅用于决定断行位置; 无论名称多长都完整保留每一行, 绝不做省略号截断。
+function wrapRadarLabel(text: string, maxWidth: number, fontSize: number): string[] {
+  const s = text.trim()
+  if (s === '') {
+    return ['']
+  }
+  const out: string[] = []
+  let line = ''
+  let width = 0
+  for (const ch of Array.from(s)) {
+    const code = ch.codePointAt(0) ?? 0
+    let w = fontSize * 0.6
+    if (code >= 0x2e80) {
+      w = fontSize
+    } else if (ch === ' ') {
+      w = fontSize * 0.32
+    } else if (code >= 65 && code <= 90) {
+      w = fontSize * 0.66
+    }
+    if (line !== '' && width + w > maxWidth) {
+      out.push(line)
+      line = ''
+      width = 0
+    }
+    line += ch
+    width += w
+  }
+  if (line !== '') {
+    out.push(line)
+  }
+  return out.length > 0 ? out : ['']
+}
+
 /**
  * 雷达图：多个维度上的一张「多边形指纹」。
  *
@@ -446,6 +517,9 @@ export function RadialChartView({
  *
  * 归一化口径与上游一致（`GuncatUiView.seriesNorm`）：取所有序列里的**全局最大值**除之，
  * 而不是每根轴各归各的 —— 后者会让同一张图里的不同轴失去可比性。
+ *
+ * 维度名不再统一堆在图表下方：按上游 `UiChartGeom.radarLabelBoxes()` 的定位框贴在各自
+ * 顶点外侧（顶部/底部居中、左右两侧按边缘对齐），一眼能看出哪个名字对应哪条轴。
  */
 export function RadarChartView({
   labels,
@@ -454,13 +528,11 @@ export function RadarChartView({
   labels: string[]
   series: SeriesData[]
 }) {
-  const [ref, width] = useWidth(320)
+  const [ref] = useWidth(320)
   const count = labels.length
   if (count === 0 || series.length === 0) {
     return <div className="gui-empty">（无数据）</div>
   }
-  const box = Math.min(width, 240)
-  const radius = box / 2 - 20
   let max = 0
   for (const s of series) {
     for (const v of s.values) {
@@ -473,41 +545,74 @@ export function RadarChartView({
     max = 1
   }
   const norm = series.map((s) => s.values.map((v) => v / max))
+  const offsetX = (RADAR_LAYOUT.canvasW - RADAR_LAYOUT.box) / 2
+  const offsetY = (RADAR_LAYOUT.canvasH - RADAR_LAYOUT.box) / 2
+  const boxes = UiChartGeom.radarLabelBoxes(
+    count,
+    RADAR_LAYOUT.radius,
+    RADAR_LAYOUT.box,
+    RADAR_LAYOUT.labelGap,
+    RADAR_LAYOUT.labelW,
+    RADAR_LAYOUT.labelH
+  )
+  const labelRows = labels.map((label, i) => {
+    const box = boxes[i]
+    const bx = box.x + offsetX
+    const by = box.y + offsetY
+    const wrapped = wrapRadarLabel(label, RADAR_LAYOUT.labelW, RADAR_LAYOUT.fontSize)
+    const anchorX =
+      box.align === 'start' ? bx : box.align === 'end' ? bx + box.w : bx + box.w / 2
+    const textAnchor: 'start' | 'end' | 'middle' =
+      box.align === 'start' ? 'start' : box.align === 'end' ? 'end' : 'middle'
+    const centerY = by + box.h / 2
+    const firstY = centerY - ((wrapped.length - 1) * RADAR_LAYOUT.lineHeight) / 2
+    return { label, wrapped, anchorX, textAnchor, firstY }
+  })
 
   return (
     <div className="gui-chart" ref={ref}>
-      {/* 用 viewBox + preserveAspectRatio 缩放：雷达图是**正方形**的，
-          而 `.gui-chart svg { width: 100% }` 会把没有 viewBox 的固定宽高 SVG 拉成扁的
-          （折线/柱状图是宽格式，拉伸不明显；正方形一拉就看得出走形）。
-          图内没有文字，缩放不会把字拉变形。 */}
       <svg
-        viewBox={`0 0 ${box} ${box}`}
+        viewBox={`0 0 ${RADAR_LAYOUT.canvasW} ${RADAR_LAYOUT.canvasH}`}
         preserveAspectRatio="xMidYMid meet"
-        style={{ width: '100%', maxWidth: box, height: 'auto' }}
+        style={{ width: '100%', maxWidth: RADAR_LAYOUT.canvasW, height: 'auto', margin: '0 auto' }}
       >
-        {UiChartGeom.radarGrid(count, radius, 4, box).map((d, i) => (
-          <path key={`ring${i}`} d={d} stroke={UiPalette.GRID} strokeWidth={1} fill="none" />
-        ))}
-        {UiChartGeom.radarSpokes(count, radius, box).map((d, i) => (
-          <path key={`spoke${i}`} d={d} stroke={UiPalette.GRID} strokeWidth={1} fill="none" />
-        ))}
-        {norm.map((values, si) => (
-          <path
-            key={`series${si}`}
-            d={UiChartGeom.polygonPath(UiChartGeom.radarPoints(values, radius, box))}
-            stroke={UiPalette.series(si)}
-            strokeWidth={2}
-            fill={UiPalette.series(si)}
-            fillOpacity={0.18}
-          />
+        <g transform={`translate(${offsetX} ${offsetY})`}>
+          {UiChartGeom.radarGrid(count, RADAR_LAYOUT.radius, 4, RADAR_LAYOUT.box).map((d, i) => (
+            <path key={`ring${i}`} d={d} stroke={UiPalette.GRID} strokeWidth={1} fill="none" />
+          ))}
+          {UiChartGeom.radarSpokes(count, RADAR_LAYOUT.radius, RADAR_LAYOUT.box).map((d, i) => (
+            <path key={`spoke${i}`} d={d} stroke={UiPalette.GRID} strokeWidth={1} fill="none" />
+          ))}
+          {norm.map((values, si) => (
+            <path
+              key={`series${si}`}
+              d={UiChartGeom.polygonPath(UiChartGeom.radarPoints(values, RADAR_LAYOUT.radius, RADAR_LAYOUT.box))}
+              stroke={UiPalette.series(si)}
+              strokeWidth={2}
+              fill={UiPalette.series(si)}
+              fillOpacity={0.18}
+            />
+          ))}
+        </g>
+        {labelRows.map((row, i) => (
+          <text
+            key={`axis-label-${i}`}
+            x={row.anchorX}
+            y={row.firstY}
+            textAnchor={row.textAnchor}
+            fontSize={RADAR_LAYOUT.fontSize}
+            style={{ fill: 'var(--text-muted)' }}
+            dominantBaseline="central"
+            className="gui-radar__label"
+          >
+            {row.wrapped.map((line, li) => (
+              <tspan key={li} x={row.anchorX} dy={li === 0 ? 0 : RADAR_LAYOUT.lineHeight}>
+                {line}
+              </tspan>
+            ))}
+          </text>
         ))}
       </svg>
-      {/* 每根轴的名字都要显示（不像折线图只给首/中/末三个刻度）—— 轴名是多维对比的语义本身 */}
-      <div className="gui-chart__labels gui-chart__labels--wrap">
-        {labels.map((label, i) => (
-          <span key={i}>{label}</span>
-        ))}
-      </div>
       <Legend items={series.map((s, i) => ({ label: s.category, color: UiPalette.series(i) }))} />
     </div>
   )

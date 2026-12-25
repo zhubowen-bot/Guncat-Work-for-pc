@@ -107,6 +107,26 @@ export interface GuncatApi {
     /** 命令审批档位：'ask' 每条都问 | 'ask-risk' 危险才问 | 'auto' 模型先审（默认）| 'full-access' 完全权限（硬禁仍生效） */
     setCommandPermission(conversationId: string, permission: string): Promise<WorkspaceInfoDto>
   }
+  /**
+   * 文件管理（8.0）：按历史对话工作区浏览 / 预览 / 整理文件。
+   * 全部返回 { ok:true, ... } | { ok:false, error }，界面按 error 统一提示；不 reject 业务错误。
+   */
+  fileManager: {
+    spaces(): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerSpacesPayload>>
+    listDir(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerListPayload>>
+    previewText(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerTextPreviewPayload>>
+    previewImage(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerImagePreviewPayload>>
+    createFolder(conversationId: string, parentPath: string, name: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerCreateFolderPayload>>
+    rename(conversationId: string, path: string, newName: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerRenamePayload>>
+    remove(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerDeletePayload>>
+    upload(conversationId: string, parentPath: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerUploadPayload>>
+    /** 导出/另存为：path='' = 整个工作区 ZIP；目录 = 该目录 ZIP；文件 = 单文件副本（AIGC 开关打开时文本类补标识） */
+    exportEntry(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult<import('@ipc/contract').FileManagerExportPayload>>
+    /** 用系统默认程序打开工作区文件 */
+    open(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult>
+    /** 在系统文件管理器中定位工作区文件/文件夹 */
+    reveal(conversationId: string, path: string): Promise<import('@ipc/contract').FileManagerResult>
+  }
   app: {
     info(): Promise<AppInfoDto>
     /** 启动诊断：上报「React 已挂载 / 已产出首帧 / 渲染出错」 */

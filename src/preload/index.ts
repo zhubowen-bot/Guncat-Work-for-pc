@@ -146,6 +146,67 @@ const api = {
       ipcRenderer.invoke(INVOKE.workspaceExportZip, conversationId)
   },
 
+  /**
+   * 文件管理（8.0）：按历史对话工作区浏览 / 预览 / 整理文件。
+   * 所有调用都返回 { ok:true, ... } | { ok:false, error }，由界面统一 toast；业务错误不以 reject 传递。
+   */
+  fileManager: {
+    spaces: (): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerSpacesPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerSpaces),
+    listDir: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerListPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerListDir, conversationId, path),
+    previewText: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerTextPreviewPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerPreviewText, conversationId, path),
+    previewImage: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerImagePreviewPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerPreviewImage, conversationId, path),
+    createFolder: (
+      conversationId: string,
+      parentPath: string,
+      name: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerCreateFolderPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerCreateFolder, conversationId, parentPath, name),
+    rename: (
+      conversationId: string,
+      path: string,
+      newName: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerRenamePayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerRename, conversationId, path, newName),
+    remove: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerDeletePayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerDelete, conversationId, path),
+    upload: (
+      conversationId: string,
+      parentPath: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerUploadPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerUpload, conversationId, parentPath),
+    exportEntry: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult<import('../ipc/contract').FileManagerExportPayload>> =>
+      ipcRenderer.invoke(INVOKE.fileManagerExport, conversationId, path),
+    open: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult> =>
+      ipcRenderer.invoke(INVOKE.fileManagerOpen, conversationId, path),
+    reveal: (
+      conversationId: string,
+      path: string
+    ): Promise<import('../ipc/contract').FileManagerResult> =>
+      ipcRenderer.invoke(INVOKE.fileManagerReveal, conversationId, path)
+  },
+
   app: {
     info: (): Promise<AppInfoDto> => ipcRenderer.invoke(INVOKE.appInfo),
     /**

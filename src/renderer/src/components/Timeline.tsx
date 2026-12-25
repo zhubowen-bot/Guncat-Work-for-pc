@@ -19,6 +19,7 @@
 import { useMemo, useState } from 'react'
 import type { MessageDto } from '@ipc/contract'
 import { AssistantBody, MessageActions, MessageView, ThinkingBar, ToolList, marqueeText } from './MessageView'
+import { AigcBadge } from './AigcBadge'
 import { Disclosure } from './Disclosure'
 import { AskUserCard } from './AskUserCard'
 import { groupTurns, formatDuration, turnStats, finalRound, STOPPED_NOTE, type Turn } from '../turns'
@@ -187,6 +188,8 @@ export function WorkTurn({
   onEditToInput: (text: string) => void
 }) {
   const thinkingExpected = useStore((s) => s.thinkingEnabled)
+  // AI生成标识总开关：打开时只给工作模式的最终回答加角标（原版 isLastAssistant 口径），中间轮次不加。
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
   const stats = turnStats(turn)
 
   if (turn.user === null && turn.rounds.length === 0) {
@@ -225,7 +228,13 @@ export function WorkTurn({
               <div className="answer">
                 {/* 工作模式同样只看是否在流式（原版 WorkTurnView 拿到的 uiLocked 就是 isStreaming）：
                     历史轮次的界面块也能继续操作，用户不必回到那轮重新跑一遍。 */}
-                <AssistantBody message={round} interactive={!running} />
+                <AssistantBody message={round} interactive={!running} streaming={streaming} />
+                {/* 只标最终回答：中间轮次的叙述属于过程，不显示 AI生成 角标 */}
+                {aigcEnabled && isLast && !streaming ? (
+                  <div className="aigc-row">
+                    <AigcBadge />
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -294,6 +303,8 @@ export function GroupedTurn({
   const final = finalRound(turn)
   const prior = turn.rounds.slice(0, Math.max(0, turn.rounds.length - 1))
   const thinkingExpected = useStore((s) => s.thinkingEnabled)
+  // AI生成标识总开关：只在用户打开时给交互/工作模式的最终回答加角标。
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
 
   // 本轮是否还在产出（原版 isStreaming）
   const streaming = running && final !== null && final.id === lastAssistantId
@@ -445,7 +456,14 @@ export function GroupedTurn({
             // 才可交互（原版 ChatPage:1521 `interactiveMode && (id !== pendingUiMessageId || isStreaming)`）
             // —— 历史界面块与执行中的界面置灰，防重复提交。
             interactive={!running && final.id === lastAssistantId}
+            streaming={streaming}
           />
+          {/* 只标最终回答：有正文且本轮已结束（历史回合同样保留标识） */}
+          {aigcEnabled && !streaming && bodyStarted ? (
+            <div className="aigc-row">
+              <AigcBadge />
+            </div>
+          ) : null}
           {!running ? (
             <MessageActions
               message={final}

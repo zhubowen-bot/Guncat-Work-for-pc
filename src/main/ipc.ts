@@ -30,6 +30,19 @@ import { image } from '@core/platform/kit/ImageKit'
 import { TableOcrService, TableOcrImage } from '@core/service/TableOcrService'
 import { MultimodalConfig } from '@core/model/MultimodalConfig'
 import { sanitizeTableHtml } from './sanitizeHtml'
+import {
+  createFolder,
+  deleteEntry,
+  exportEntry,
+  listDirectory,
+  listSpaces,
+  openEntry,
+  readImagePreview,
+  readTextPreview,
+  renameEntry,
+  revealEntry,
+  uploadFiles
+} from './workspaceManager'
 
 function send(event: GuncatEvent): void {
   const window = getMainWindow()
@@ -344,6 +357,59 @@ export function registerIpcHandlers(session: SessionManager): void {
     fs.writeFileSync(result.filePath, bytes)
     return { saved: true, path: result.filePath }
   })
+
+  // ===== 文件管理（8.0：按历史会话浏览 / 预览 / 整理工作区文件；实现见 workspaceManager） =====
+  // 所有通道返回 { ok:true, ... } | { ok:false, error }：会话不存在、路径越界、重名、空目录导出等
+  // 业务错误都按结构化结果回到渲染层统一 toast，不让 IPC 以 reject 形式泄漏 Electron 的 Error 包装。
+  ipcMain.handle(INVOKE.fileManagerSpaces, async () => listSpaces(session))
+  ipcMain.handle(INVOKE.fileManagerListDir, async (_e, conversationId: string, relPath: string) =>
+    listDirectory(session, conversationId, relPath ?? '')
+  )
+  ipcMain.handle(INVOKE.fileManagerPreviewText, async (_e, conversationId: string, relPath: string) =>
+    readTextPreview(session, conversationId, relPath)
+  )
+  ipcMain.handle(INVOKE.fileManagerPreviewImage, async (_e, conversationId: string, relPath: string) =>
+    readImagePreview(session, conversationId, relPath)
+  )
+  ipcMain.handle(INVOKE.fileManagerCreateFolder, async (_e, conversationId: string, parentPath: string, name: string) => {
+    const result = createFolder(session, conversationId, parentPath ?? '', name)
+    if (result.ok) {
+      send({ type: 'workspace:changed', conversationId })
+    }
+    return result
+  })
+  ipcMain.handle(INVOKE.fileManagerRename, async (_e, conversationId: string, relPath: string, newName: string) => {
+    const result = renameEntry(session, conversationId, relPath, newName)
+    // 同名未变不算变更，不推 workspace:changed（避免无意义的工作区刷新）
+    if (result.ok && result.changed) {
+      send({ type: 'workspace:changed', conversationId })
+    }
+    return result
+  })
+  ipcMain.handle(INVOKE.fileManagerDelete, async (_e, conversationId: string, relPath: string) => {
+    const result = deleteEntry(session, conversationId, relPath)
+    if (result.ok) {
+      send({ type: 'workspace:changed', conversationId })
+    }
+    return result
+  })
+  ipcMain.handle(INVOKE.fileManagerUpload, async (_e, conversationId: string, parentPath: string) => {
+    const result = await uploadFiles(session, conversationId, parentPath ?? '', getMainWindow() ?? undefined)
+    if (result.ok && !result.canceled && result.imported.length > 0) {
+      // 与聊天页工作区共用同一份文件：推事件让 store 的 workspace:changed 分支立刻重读
+      send({ type: 'workspace:changed', conversationId })
+    }
+    return result
+  })
+  ipcMain.handle(INVOKE.fileManagerExport, async (_e, conversationId: string, relPath: string) =>
+    await exportEntry(session, conversationId, relPath ?? '', getMainWindow() ?? undefined)
+  )
+  ipcMain.handle(INVOKE.fileManagerOpen, async (_e, conversationId: string, relPath: string) =>
+    await openEntry(session, conversationId, relPath)
+  )
+  ipcMain.handle(INVOKE.fileManagerReveal, async (_e, conversationId: string, relPath: string) =>
+    await revealEntry(session, conversationId, relPath)
+  )
 
   // ===== 端侧增强 =====
 

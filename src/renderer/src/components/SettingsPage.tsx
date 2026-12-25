@@ -16,6 +16,7 @@ import { useStore } from '../store'
 import { useSpeech } from '../speech/speechStore'
 import {
   IconArrowLeft,
+  IconBook,
   IconBrain,
   IconChart,
   IconCheckCircle,
@@ -25,9 +26,14 @@ import {
   IconInteractive,
   IconMic,
   IconPersonalInstructions,
+  IconShield,
+  IconSparkles,
   IconSpeaker
 } from '../icons'
 import { PersonalInstructionsPanel } from './PersonalInstructionsPanel'
+import { ReleaseNotesPanel } from './ReleaseNotesPanel'
+import { DeepSeekGuidePanel } from './DeepSeekGuidePanel'
+import { LegalPanel } from './LegalPanel'
 
 /**
  * 接入方式的文案表。三条占位符/提示逐字对齐原版 SettingsPanel.ets 的
@@ -358,6 +364,9 @@ type SettingsTabId =
   | 'auto-read'
   | 'voice-input'
   | 'usage'
+  | 'releases'
+  | 'aigc'
+  | 'legal'
 
 interface SettingsTab {
   id: SettingsTabId
@@ -446,6 +455,34 @@ const SETTINGS_NAV: Array<{ label: string; items: SettingsTab[] }> = [
         title: '语音输入（录音转文字）',
         description: '配置录音转写使用的接口、密钥与模型。',
         icon: <IconMic size={16} />
+      }
+    ]
+  },
+  {
+    // 对齐鸿蒙 8.0 的「系统」分组：更新日志 / AI生成标识 / 合规与许可。
+    // 电脑版没有独立路由页，全部作为设置页内子视图；样式沿用电脑版设置页。
+    label: '系统',
+    items: [
+      {
+        id: 'releases',
+        label: '更新日志',
+        title: '更新日志',
+        description: '',
+        icon: <IconBook size={16} />
+      },
+      {
+        id: 'aigc',
+        label: 'AI生成标识',
+        title: 'AI生成标识',
+        description: '控制界面、复制与导出产物中的显式 / 隐式 AI 标识；默认关闭，只影响之后新生成、复制或导出的内容。',
+        icon: <IconSparkles size={16} />
+      },
+      {
+        id: 'legal',
+        label: '合规与许可',
+        title: '合规与许可',
+        description: '只读说明：电脑版 AI 生成内容标识与第三方组件许可。',
+        icon: <IconShield size={16} />
       }
     ]
   }
@@ -545,9 +582,18 @@ export interface SettingsPageProps {
    * 真实运行时不会传这个参数，打开设置页仍固定回到模型配置。
    */
   initialTab?: SettingsTabId
+  /**
+   * 仅供 SSR 断言：首帧直接进入「模型配置」右上角「配置指引」打开的子视图。
+   * 真实运行时不会传这个参数，指引只在点击「配置指引」后打开。
+   */
+  initialGuideOpen?: boolean
 }
 
-export function SettingsPage({ open: openOverride, initialTab }: SettingsPageProps = {}) {
+export function SettingsPage({
+  open: openOverride,
+  initialTab,
+  initialGuideOpen
+}: SettingsPageProps = {}) {
   const storeOpen = useStore((s) => s.settingsOpen)
   const open = openOverride ?? storeOpen
   const openSettings = useStore((s) => s.openSettings)
@@ -565,6 +611,9 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
 
   const [initialForm] = useState(() => readSettingsDraft(useStore.getState().settings))
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? 'model')
+  /** 模型配置页内的 DeepSeek 配置指引子视图（非独立路由；返回回到模型配置） */
+  const [guideOpen, setGuideOpen] = useState(initialGuideOpen === true)
+  const [aigcBusy, setAigcBusy] = useState(false)
   const [draft, setDraft] = useState<ApiConfigDto>(initialForm.draft)
   /** 模型名称输入框：每行一个（也接受逗号分隔），保存时拆成 models 列表 */
   const [modelText, setModelText] = useState(initialForm.modelText)
@@ -617,6 +666,7 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
   useEffect(() => {
     if (open) {
       setActiveTab('model')
+      setGuideOpen(false)
     }
   }, [open])
 
@@ -661,12 +711,18 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        // 配置指引是设置页内的二级视图：Esc 先退回模型配置，不直接关掉整个设置页。
+        // 更新日志详情的 Esc 由 ReleaseNotesPanel 在捕获阶段拦下并返回列表。
+        if (guideOpen) {
+          setGuideOpen(false)
+          return
+        }
         closePageRef.current()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  }, [open, guideOpen])
 
   if (!open) {
     return null
@@ -846,6 +902,24 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
     setSearch((s) => ({ ...s, [key]: value }))
   }
 
+  /** 设置「AI生成标识」总开关：先落盘并更新主进程运行态/Python 配置，再刷新全局设置。
+   *  默认关闭；只影响之后新生成、复制或导出的内容，不追溯修改已有文件。 */
+  async function setAigcMark(next: boolean): Promise<void> {
+    if (aigcBusy) {
+      return
+    }
+    setAigcBusy(true)
+    try {
+      await window.guncat.settings.saveFlag(Constants.LS_KEY_AIGC_MARK_ENABLED, next)
+      await reloadSettings()
+      pushNotice('info', next ? '已开启 AI生成标识' : '已关闭 AI生成标识（不再写入任何标识）')
+    } catch (e) {
+      pushNotice('error', `切换 AI生成标识失败：${String(e)}`)
+    } finally {
+      setAigcBusy(false)
+    }
+  }
+
   /** 当前引擎的 Key 落在哪个字段上（与原版 SettingsPanel 的 apiKeyForEngine 同口径） */
   function searchKeyField(engine: string): keyof SearchDraft | '' {
     switch (engine) {
@@ -881,6 +955,12 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
   const keyField = searchKeyField(search.engine)
   const baseUrlField = searchBaseUrlField(search.engine)
   const active = SETTINGS_TABS.find((tab) => tab.id === activeTab) ?? SETTINGS_TABS[0]
+  const aigcEnabled = settings?.aigcMarkEnabled === true
+  /** 内容区标题下的说明：AI生成标识页把当前开关状态写在最前面（入口行 / 描述都动态显示 已开启 / 已关闭） */
+  const headDescription =
+    active.id === 'aigc'
+      ? `当前状态：${aigcEnabled ? '已开启' : '已关闭'}。控制界面、复制与导出产物中的显式 / 隐式 AI 标识；默认关闭，只影响之后新生成、复制或导出的内容。`
+      : active.description
 
   return (
     <div className="settings-page" role="dialog" aria-modal="true" aria-label="设置">
@@ -919,11 +999,21 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
                     if (tab.id !== activeTab && !requestLeavePersonal()) {
                       return
                     }
+                    setGuideOpen(false)
                     setActiveTab(tab.id)
                   }}
                 >
                   <span className="settings-nav__icon">{tab.icon}</span>
-                  <span>{tab.label}</span>
+                  <span className="settings-nav__label-text">{tab.label}</span>
+                  {tab.id === 'aigc' ? (
+                    <span
+                      className="settings-nav__state"
+                      data-on={aigcEnabled}
+                      aria-label={aigcEnabled ? 'AI生成标识已开启' : 'AI生成标识已关闭'}
+                    >
+                      {aigcEnabled ? '已开启' : '已关闭'}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -931,11 +1021,35 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
         </nav>
 
         <div className="settings-page__content">
-          <div className="settings-content">
-            <div className="settings-content__head">
-              <h2>{active.title}</h2>
-              {active.description !== '' ? <p>{active.description}</p> : null}
+          {guideOpen && activeTab === 'model' ? (
+            <div className="settings-content">
+              <DeepSeekGuidePanel onBack={() => setGuideOpen(false)} />
             </div>
+          ) : null}
+          <div className="settings-content" hidden={guideOpen && activeTab === 'model'}>
+            {activeTab === 'releases' ? null : (
+              <div className="settings-content__head settings-content__head--row">
+                <div>
+                  <h2>{active.title}</h2>
+                  {headDescription !== '' ? <p>{headDescription}</p> : null}
+                </div>
+                {activeTab === 'model' ? (
+                  <button
+                    type="button"
+                    className="btn btn--sm settings-guide-entry"
+                    title="查看 DeepSeek 五步配置指引"
+                    onClick={() => {
+                      // 先把模型配置草稿排队落盘，再进指引；返回后表单仍是刚才的内容
+                      void flushPending()
+                      setGuideOpen(true)
+                    }}
+                  >
+                    <IconBook size={15} />
+                    配置指引
+                  </button>
+                ) : null}
+              </div>
+            )}
 
             <div className="settings-form">
               {activeTab === 'model' ? (
@@ -1373,6 +1487,55 @@ export function SettingsPage({ open: openOverride, initialTab }: SettingsPagePro
                   </SettingsCard>
                 </>
               ) : null}
+
+              {activeTab === 'releases' ? <ReleaseNotesPanel /> : null}
+
+              {activeTab === 'aigc' ? (
+                <>
+                  <SettingsCard
+                    title="AI生成标识总开关"
+                    description="默认关闭，升级后也保持关闭；只有手动打开后才会写入显式与隐式标识。"
+                  >
+                    <SettingsToggle
+                      checked={aigcEnabled}
+                      title={aigcEnabled ? 'AI生成标识：已开启' : 'AI生成标识：已关闭'}
+                      description={
+                        aigcEnabled
+                          ? '界面角标、复制回答、导出产物与 Office Studio 生成结果都会按下方说明写入标识。'
+                          : '界面不显示 AI生成 角标；复制不追加标记；导出与工作区 ZIP 不生成带标识副本或说明文件；Word / PowerPoint / Excel / SVG / PNG 及 Office Studio 产物不写入可见标识或隐式元数据。'
+                      }
+                      onChange={(next) => void setAigcMark(next)}
+                    />
+                  </SettingsCard>
+
+                  <SettingsCard title="开关打开后" description="以下行为只在开关打开时生效；关闭时不写任何标识。">
+                    <div className="settings-aigc__list">
+                      <div className="settings-aigc__item">
+                        <strong>应用内</strong>
+                        <p>对话回答、工作模式最终回答、交互模式消息、产物卡片与朗读控制条显示「AI生成」小角标；只标注模型生成内容，不加到用户消息、工具行与系统提示。</p>
+                      </div>
+                      <div className="settings-aigc__item">
+                        <strong>复制</strong>
+                        <p>复制回答纯文本末尾追加「AI生成」，复制 Markdown 追加「&gt; AI生成」；末尾已有标识不重复追加。代码块、路径与用户消息复制不追加。</p>
+                      </div>
+                      <div className="settings-aigc__item">
+                        <strong>导出与 Office 产物</strong>
+                        <p>Word 在正文末尾与每页页脚显示标识；PowerPoint 每页左下角、Excel 打印页脚、SVG 右下角带标识；Word / PowerPoint / Excel 的 docProps/custom.xml 写入 AIGC 自定义属性，SVG 写 metadata，SVG 预览 PNG 写 AIGC 文本块；Office Studio 产物遵循同一开关。</p>
+                      </div>
+                      <div className="settings-aigc__item">
+                        <strong>工作区 ZIP 与导出副本</strong>
+                        <p>ZIP 根目录附「AI生成内容标识.txt」说明文件，文本类文件在导出副本中补显式标识；工作区原文件保持不变。CSV / JSON 等结构化数据不插入会破坏机读结构的标识行。</p>
+                      </div>
+                    </div>
+                  </SettingsCard>
+
+                  <SettingsNote>
+                    开关只影响之后新生成、复制或导出的内容，不修改已有文件；关闭后，已完成标识的旧文件保持原样。电脑版不生成或导出音频 / 视频，不提供合成人声、人脸生成等深度合成能力。
+                  </SettingsNote>
+                </>
+              ) : null}
+
+              {activeTab === 'legal' ? <LegalPanel /> : null}
             </div>
           </div>
         </div>

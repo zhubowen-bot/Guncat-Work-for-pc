@@ -1,7 +1,7 @@
 export class Constants {
   // App info
   static readonly APP_NAME: string = 'Guncat Work';
-  static readonly APP_VERSION: string = '7.3.0';
+  static readonly APP_VERSION: string = '8.0.0';
 
   // LocalStorage keys (统一存放在 Preferences 中, key 名字符串)
   static readonly LS_KEY_CONVERSATIONS: string = 'guncat_conversations';
@@ -26,6 +26,9 @@ export class Constants {
   static readonly LS_KEY_INTERACTIVE_TIER: string = 'guncat_interactive_tier';
   static readonly LS_KEY_WEB_SEARCH_ENABLED: string = 'guncat_web_search_enabled';
   static readonly LS_KEY_AUTO_READ_ENABLED: string = 'guncat_auto_read_enabled';
+  // AI 生成标识总开关: 默认关闭(升级后也关闭); 打开后才在界面、复制文本和导出产物中
+  // 写入显式/隐式 AI 标识(对齐上游 8.0.0)。
+  static readonly LS_KEY_AIGC_MARK_ENABLED: string = 'guncat_aigc_mark_enabled';
   // 个性化指令(JSON 数组: 每条含 id/名称/正文/生效范围/更新时间)。
   // 它们是用户长期偏好, 定时拼在系统提示词末尾, 不进会话存档。
   static readonly LS_KEY_PERSONAL_INSTRUCTIONS: string = 'guncat_personal_instructions';
@@ -87,6 +90,8 @@ export class Constants {
   static readonly WORK_TODO_FILE: string = '.todo.json';
   // view_image 工具可读取的图片字节上限
   static readonly WORK_VIEW_IMAGE_MAX_BYTES: number = 8 * 1024 * 1024;
+  // view_image 直接传网络图片 URL 时的长度上限(DeepSeek 视觉文档限制 8192 字符)
+  static readonly WORK_VIEW_IMAGE_URL_MAX_CHARS: number = 8192;
   // 单次任务最多工具调用轮数(防失控保险: 防止工具调用死循环持续消耗, 正常长任务触不到)
   static readonly WORK_MAX_STEPS: number = 200;
   // read_file 单次读取上限(字节), 超出截断并提示
@@ -118,6 +123,11 @@ export class Constants {
   static readonly WORK_COMPACT_KEEP_MESSAGES: number = 12;
   // 上下文压缩摘要的最大字符数
   static readonly WORK_SUMMARY_MAX_CHARS: number = 2400;
+  // 压缩后另行保留的原始用户要求: 单条与合计双限额, 防止摘要漏掉关键约束
+  static readonly WORK_COMPACT_RETAIN_USER_MAX_CHARS: number = 16000;
+  static readonly WORK_COMPACT_RETAIN_PER_MESSAGE_CHARS: number = 6000;
+  // 压缩摘要请求自身遇到上下文超限时, 最多逐条丢弃多少条最旧历史后重试
+  static readonly WORK_COMPACT_OVERFLOW_MAX_DROPS: number = 8;
   // 深度思考条展开时工具结果的最大展示字符数
   static readonly WORK_STEP_DISPLAY_CHARS: number = 500;
   // LLM 请求自动重试次数(429/5xx/网络传输/空响应), 指数退避 500ms→8s+抖动
@@ -162,9 +172,11 @@ export class Constants {
   static readonly WORK_XLSX_IMPORT_MAX_ROWS: number = 5000;
   static readonly WORK_XLSX_IMPORT_MAX_COLS: number = 100;
   static readonly WORK_XLSX_IMPORT_MAX_BYTES: number = 20 * 1024 * 1024;
-  // 技能文档单文件送回模型的字符上限
-  static readonly WORK_SKILL_MAX_CHARS: number = 20000;
-  // PPT V3 全量 bundle(load_skill("ppt") 一次返回 SKILL.md + 全部 reference)的字符上限
+  // 技能单文件送入模型的字符上限：32,000（正文建议 4-16k、SKILL.md 硬上限 22k；可完整容纳最长品牌参考 29,849）
+  static readonly WORK_SKILL_MAX_CHARS: number = 32000;
+  // load_skill 结果(正文 + 资源索引 + 头)送回模型的总上限：36,000（主循环与子代理共用；高于通用工具结果上限）
+  static readonly WORK_SKILL_RESULT_MAX_CHARS: number = 36000;
+  // 旧版全量 bundle 上限(仅保留给旧调用方兼容；8.0.0 起按需加载，不再整包下发)
   static readonly WORK_SKILL_BUNDLE_MAX_CHARS: number = 60000;
   // download_file 单文件下载字节上限
   static readonly WORK_DOWNLOAD_MAX_BYTES: number = 20 * 1024 * 1024;
@@ -242,6 +254,16 @@ export class Constants {
   static readonly WORK_JS_OUTPUT_TOTAL_KB: number = 4096;
   // 超时被放弃的执行(无法回收的线程)达到该数量后拒绝再执行, 避免持续耗电
   static readonly WORK_JS_MAX_ABANDONED: number = 2;
+  // ===== run_python 工具(电脑版: 通过本机系统 Python 运行, guncat_office 随包提供) =====
+  // 与 run_command 共用工作区; 代码/超时/输出上限沿用上游口径, 便于技能文档与行为一致。
+  static readonly WORK_PY_TOOL_NAME: string = 'run_python';
+  static readonly WORK_PY_MAX_CODE_BYTES: number = 128 * 1024;
+  static readonly WORK_PY_DEFAULT_TIMEOUT_MS: number = 30000;
+  static readonly WORK_PY_MAX_TIMEOUT_MS: number = 180000;
+  // 送回模型的输出字符上限(超出部分落盘到工作区 .spill/)
+  static readonly WORK_PY_MAX_OUTPUT_CHARS: number = 20000;
+  // 执行护栏: 覆盖"解释器超时 + 结果整理"
+  static readonly WORK_PY_TOOL_TIMEOUT_MS: number = 200000;
   // ===== 终端能力 run_command(桌面端独有, 见 service/CommandService 与 platform/shellExec) =====
   // 前台命令的默认/最大超时(毫秒)。命令自己的超时一定先于外层护栏触发, 外层只负责
   // 在解释器挂死、流不退出时把等待收回来 —— 护栏值见下面 WORK_CMD_TOOL_GUARD_TIMEOUT_MS。
@@ -273,11 +295,14 @@ export class Constants {
   static readonly WORK_APPROVAL_REVIEW_MAX_TOKENS: number = 400;
   // 喂给审阅器的用户原话总长度上限(字符): 只给意图, 不给助手正文与工具结果
   static readonly WORK_APPROVAL_REVIEW_INTENT_CHARS: number = 1500;
-  // 工作区项目指令(AGENTS.md 等)注入总量上限(字符)。指令文件每轮都随快照进上下文,
-  // 不设上限时一份被误写成日志/数据dump 的 AGENTS.md 会把整个上下文窗口吃光。
-  static readonly WORK_INSTRUCTIONS_MAX_CHARS: number = 12000;
-  // 单个指令文件的读取体积上限(字节): 超过这个体量的文件不可能是「说明」, 只按开头一段取。
-  static readonly WORK_INSTRUCTIONS_MAX_FILE_BYTES: number = 256 * 1024;
+  // ===== 工作区项目指令文件(AGENTS.md 一类) =====
+  // 与上游 8.0.0 对齐: 每轮只自动载入优先级最高的一个有效文件; 正文字符预算 24000,
+  // 超长部分明确标注并保留 read_file 续读入口, 不把整份大文件塞进运行时快照。
+  static readonly WORK_INSTRUCTION_MAX_CHARS: number = 24000;
+  static readonly WORK_INSTRUCTION_MAX_BYTES: number = 96 * 1024;
+  // 旧名兼容(与上面新常量保持同一数值, 避免分叉；新代码请用 WORK_INSTRUCTION_*)
+  static readonly WORK_INSTRUCTIONS_MAX_CHARS: number = 24000;
+  static readonly WORK_INSTRUCTIONS_MAX_FILE_BYTES: number = 96 * 1024;
   // 项目指令的候选文件名(按优先级, 只认工作区根目录这几个)。放在这里而不是 service 里,
   // 是因为渲染进程只允许引用 @core/common(不能把 node:fs 打进浏览器包), 面板的文案要跟同一份清单。
   static readonly WORK_INSTRUCTION_FILES: string[] = ['AGENTS.md', 'CLAUDE.md', 'GUNCAT.md'];

@@ -24,7 +24,7 @@
                            ├─ GuncatUiLang.parse(source)    解析成语句 + AST
                            ├─ GuncatUiState.of(program, saved)  绑定值（含尾标记恢复）
                            ├─ GuncatUiLang.render(program, values)  按当前绑定值物化元素树
-                           └─ renderNode(root) → React 组件树（77 个注册组件）
+                           └─ renderNode(root) → React 组件树（78 个注册组件）
 ```
 
 ### 系统提示词的分层组装（7.3 起 · 能力调度）
@@ -74,10 +74,11 @@
 | 模块 | 职责 |
 | --- | --- |
 | `GuncatUiLang.ts` | 词法 / 语法 / 自动补全括号 / 物化求值 / 围栏切分 |
-| `GuncatUiLibrary.ts` | 77 个注册组件（提示词清单可见 75 个）的签名与位置参数表（**单一事实源**：同时驱动提示词、解析、渲染合法性） |
+| `GuncatUiLibrary.ts` | 78 个注册组件（提示词清单可见 76 个）的签名与位置参数表（**单一事实源**：同时驱动提示词、解析、渲染合法性）；8.0.0 起含 `Summary` 与 `PieChart` 的可选 `unit` |
 | `GuncatUiRuntime.ts` | `$绑定`状态、动作执行、控件取值、状态尾标记、回传给模型的人话描述 |
 | `GuncatUiParts.ts` | 把消息正文切成「Markdown 文本片段 + 界面程序片段」 |
-| `GuncatUiPaint.ts` | 图表几何（比例尺 / 路径生成 / 雷达 / 楔形）、调色板、数值格式化 |
+| `GuncatUiPaint.ts` | 图表几何（比例尺 / 路径生成 / 雷达 / 楔形 / `radarLabelBoxes()` 顶点标签定位框）、调色板、数值格式化、`UiPieLegend` 图例数据（百分比 + 可选带单位值） |
+| `GuncatUiSummary.ts` | 「一句话总结」兜底纯逻辑：`hasSummaryElement` / `collectSummaryText` / `fallbackSummary` / `firstSentence`（对齐上游 `GuncatUiView.ets`） |
 | `GuncatUiPrompt.ts` | 交互模式界面语言契约与丰富度口径 |
 | `InteractiveTierPrompt.ts` / `InteractiveTiers.ts` / `InteractiveTierPrompts.ts` | 能力调度九档：档位元数据、分层组装（16 段骨架）、档位主体注册表（提示词随 `resources/interactive-tier-*.md` 走） |
 
@@ -86,7 +87,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `renderer/src/guncat-ui/GuncatUiBlock.tsx` | 顶层块：解析、持有绑定值、重物化、状态回写、只读态 |
-| `renderer/src/guncat-ui/nodes.tsx` | 元素树 → React 组件树的分派器（覆盖全部 77 个注册组件） |
+| `renderer/src/guncat-ui/nodes.tsx` | 元素树 → React 组件树的分派器（覆盖全部 78 个注册组件）；`SummaryCard` 供正常 Summary 与兜底总结共用 |
 | `renderer/src/guncat-ui/charts.tsx` | 9 种图表用 SVG 绘制，几何复用 `GuncatUiPaint` |
 | `renderer/src/guncat-ui/guncat-ui.css` | 与主应用共用 CSS 变量，深浅色自动适配 |
 
@@ -95,11 +96,11 @@
 
 ## 3. 组件覆盖
 
-77 个注册组件（提示词清单可见 75 个，`FollowUpBlock` / `FollowUpItem` 为接口兜底组件）按 9 组全部实现：
+78 个注册组件（提示词清单可见 76 个，`FollowUpBlock` / `FollowUpItem` 为接口兜底组件）按 9 组全部实现：
 
 | 分组 | 数量 | 代表 |
 | --- | --- | --- |
-| 根与内容 | 15 | `Card` / `CardHeader` / `TextContent` / `MarkDownRenderer` / `Callout` / `CodeBlock` / `ImageGallery` / `EntityList` |
+| 根与内容 | 16 | `Card` / `CardHeader` / `TextContent` / `MarkDownRenderer` / `Callout` / `Summary` / `CodeBlock` / `ImageGallery` / `EntityList` |
 | 布局 | 9 | `Tabs` / `Accordion` / `Steps` / `Carousel` / `SectionBlock` |
 | 表格与数据 | 2 | `Table` / `Col` |
 | 图表 | 9 | `BarChart` / `LineChart` / `AreaChart` / `HorizontalBarChart` / `PieChart` / `RadialChart` / `RadarChart` / `SingleStackedBarChart` / `Series` |
@@ -111,6 +112,29 @@
 
 > 组件清单不是手抄的，而是用 `npm run dump:components` 从 `GuncatUiLibrary` 直接导出，
 > 保证「模型看到的」= 「我们解析的」= 「我们能画的」三者一致。
+
+### 3.1 8.0.0 同步的功能点（电脑端实现口径）
+
+- **回答底部固定「一句话总结」**：组件库登记 `Summary(text)`（`text` 必填）；提示词要求每份程序以
+  `Summary("一句话结论")` 作为 root Card 的最后一个元素，正常情况就地渲染，只显示一次。
+  模型漏写或界面输出被截断时，`GuncatUiSummary.fallbackSummary()` 从已有正文（`TextContent` / `Callout` /
+  `TextCallout`）首段或第一个 `CardHeader` 标题里摘首句（去掉行内 Markdown 记号、最多 56 字）渲染兜底条，不编造；
+  纯文本回答、空界面、没有任何可摘录文字时不强行生成。`SummaryCard` 使用电脑版交互界面的圆角 + 描边 + CSS 变量语言，
+  不复刻鸿蒙的白底阴影卡片。`GuncatUiBlock` 另有可选 `streaming` 属性：传入 `true` 时兜底条在流式生成中不提前出现，
+  等最终消息（`complete` 或 `truncated`）再显示；不传时行为对齐上游（完成或截断即兜底）。
+- **`PieChart` 可选 `unit`（第 4 个位置参数）**：`GuncatUiLibrary` 登记 `unit?`，解析器按位置参数自动接收，
+  旧三参程序完全兼容。带单位时图例显示「带单位具体值 · 百分比」（如 `428万元 · 39.1%`）、环形中心合计带单位说明
+  （`合计（万元）`）；不带单位时图例/悬停提示只显示百分比，不显示无单位裸数值，中心只显示合计数值 + `合计`。
+  合计只统计正数（≤0 按 0 计）。电脑端保持既有图例在环下方的版式，不同步鸿蒙的 inline/split/below 自适应排版。
+- **图表数据文字可读性**：电脑端渲染器原本就没有 `text-overflow: ellipsis` / 行数截断；本次补强了图例、
+  横向条形图、实体键值清单、表格单元格的换行/不收缩约束，长名称完整换行而不是被挤出。
+  **雷达图**改用 `UiChartGeom.radarLabelBoxes()` 把维度名贴到各自顶点外侧（顶部/底部居中、左右按边缘对齐），
+  用 SVG `<text>` + 多行 `<tspan>` 完整折行显示（不截断），替代原先统一堆在图表下方的排布。
+- **能力调度八档提示词丰富度口径**：`RICHNESS_TIER_QUANTITY` / `InteractiveTierPrompt.tierPrime()` / 八档主体 md 同步
+  「长文与卡片并行」（长文段落不计入组件数、每 1~2 个主要小节至少 1 个卡片块/图表/指标卡/可交互控件、整份 8~12 个以上）、
+  「可交互优先（确有真实动作才给）」；共享提示词同步 BarChart 少量类别/短名改用 HorizontalBarChart、
+  `PieChart.unit` 口径，以及桌面宽屏适用的排版与数据可读性约束（不引入鸿蒙「手机竖屏优先」规则）。
+  轻简档的 `RICHNESS` 数量口径（8~14 个组件）保持原文逐字不变。
 
 ## 4. 容错设计（继承上游并保留）
 

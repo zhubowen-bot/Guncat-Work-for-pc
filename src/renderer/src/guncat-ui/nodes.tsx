@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { UiNode, UiElement, UiActionStep } from '@core/common/GuncatUiLang'
 import { GuncatUiRuntime, GuncatUiState } from '@core/common/GuncatUiRuntime'
 import { UiNum } from '@core/common/GuncatUiPaint'
+import { GuncatUiSummary } from '@core/common/GuncatUiSummary'
 import { InlineMarkdown, Markdown, plainInlineText } from '../components/Markdown'
 import {
   BarChartView,
@@ -410,6 +411,36 @@ function CalloutBlock({ el }: { el: UiElement }) {
   )
 }
 
+/**
+ * 「一句话总结」卡片：模型写的 Summary 元素与 GuncatUiBlock 的兜底总结共用同一套 PC 卡片样式
+ * （沿用交互界面的 CSS 变量与圆角/描边语言，不复刻鸿蒙的白底阴影卡片）。
+ */
+export function SummaryCard({
+  text,
+  standalone = false
+}: {
+  text: string
+  standalone?: boolean
+}) {
+  const value = text.trim()
+  if (value === '') {
+    return null
+  }
+  return (
+    <div className={`gui-summary${standalone ? ' gui-summary--standalone' : ''}`}>
+      <span className="gui-summary__icon" aria-hidden="true">
+        {iconGlyph('sparkle')}
+      </span>
+      <div className="gui-summary__body">
+        <div className="gui-summary__label">{GuncatUiSummary.LABEL}</div>
+        <div className="gui-summary__text">
+          <InlineMarkdown text={value} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function TagView({ el, ctx }: { el: UiElement; ctx: RenderCtx }) {
   const icon = UiNode.element(el, 'icon')
   return (
@@ -601,10 +632,18 @@ function EntityListView({ el }: { el: UiElement }) {
         fontSize: 13
       }}
     >
-      <span>
+      {/* 左右两列都允许长文本完整换行：不设省略号，也不让长名称/长数值溢出挤压 */}
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <InlineMarkdown text={String(row['left'] ?? row['label'] ?? '')} />
       </span>
-      <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <span
+        style={{
+          minWidth: 0,
+          overflowWrap: 'anywhere',
+          textAlign: 'right',
+          fontVariantNumeric: 'tabular-nums'
+        }}
+      >
         <InlineMarkdown text={String(row['right'] ?? row['value'] ?? '')} />
       </span>
     </div>
@@ -645,7 +684,15 @@ function ChartView({ el }: { el: UiElement }) {
     case 'HorizontalBarChart':
       return <HorizontalBarChartView labels={labels} series={seriesOf(el)} />
     case 'PieChart':
-      return <PieChartView labels={labels} values={UiNode.numList(el, 'values')} variant={variant} />
+      // 第 4 个位置参数 unit 可选（旧的三参程序 unit 为空串 -> 图例只显示百分比）
+      return (
+        <PieChartView
+          labels={labels}
+          values={UiNode.numList(el, 'values')}
+          variant={variant}
+          unit={str(el, 'unit')}
+        />
+      )
     case 'RadialChart':
       return <RadialChartView labels={labels} values={UiNode.numList(el, 'values')} />
     case 'RadarChart':
@@ -1332,6 +1379,9 @@ export function renderNode(el: UiElement | null, ctx: RenderCtx, key: string): R
     case 'Callout':
     case 'TextCallout':
       return <CalloutBlock el={el} key={key} />
+    case 'Summary':
+      // 正常路径：模型按提示词把 Summary 写在 root 最后一个位置，就地渲染成底部结论条
+      return <SummaryCard key={key} text={str(el, 'text')} />
     case 'CodeBlock':
       return (
         <div key={key}>

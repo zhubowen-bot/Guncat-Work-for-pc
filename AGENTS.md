@@ -2,6 +2,68 @@
 
 本文件记录人类维护者对 Agent 的长期约定，每轮随运行时快照注入，按此工作。
 
+## 从鸿蒙版同步新版本（跨端同步）
+
+电脑版主要为了多端同步而维护，通常的节奏是**鸿蒙版先做好，再把版本同步到电脑版**。当用户说「把版本同步到 X.Y.Z」「同步鸿蒙版 8.0.0 的新功能」时，按下面的流程做，不必再让用户解释规则。
+
+### 1. 定范围：上游是功能事实源
+
+- 上游仓库：C:/Users/a1519/Documents/GitHub/Guncat-Work-for-hmos（只读参考，不改它）。电脑版当前版本看 package.json / 最近同步提交，上游目标通常是 main 的 HEAD（可能比 release tag 多出发布后补丁，例如 8.0.0 的「更新日志」在 v8.0.0-preview tag 之后）。
+- 先读上游 CHANGELOG.md 目标版本小节、docs/releases/ 与 git log v<上次版本>..HEAD，再跑 git diff --stat v<上次版本>..HEAD -- entry/src/main/ets entry/src/main/resources/rawfile 与 tooling/python/local-pkgs。**不要只看更新日志**：技能/Office Studio 这类大改很多细节只在源码和资源里。
+- 电脑版上次同步可能不是逐文件对齐（有自己实现或归档的模块），以电脑版现状和 docs/PORTING.md 的差异清单为准。
+
+### 2. 先做同步矩阵：同步 / 适配 / 不同步
+
+对每一条更新先判断，再动手：
+
+| 类别 | 处理 |
+| --- | --- |
+| 纯逻辑、协议、工具、提示词、技能/Office 资源 | 直接移植或整棵复制（.ets→.ts；纯逻辑保持接口一致） |
+| 电脑端技术栈不同的能力（语音、分享、run_python、Python 稳定性等） | **功能对齐、换实现**；把电脑端做不到或需要外部依赖的边界写进 README/交付说明，不要照抄设备端描述 |
+| 电脑版已有等价能力 | 对齐语义/上限即可，不重复造 |
+| 鸿蒙版纯外观设计：卡片白底描边阴影、选项卡外框、图标换系统 SymbolGlyph、侧边栏玻璃/配色、手机竖屏排版规则、图表留缝等样式 | **不同步**。电脑版保持自己的 UI 语言；只做功能对齐 |
+| 鸿蒙性能/原生实现（Python 线程优先级、异步原生、targetSdk 等） | 不同步 |
+| CI / GitHub Actions / Agents 协作流程 / HMOS tooling | 不同步，电脑版保持简单 |
+
+**功能 vs 外观的判断线**：影响用户拿到什么、能操作什么、数据/图表读得对不对的（一句话总结、去掉强制自检报告和 mermaid、文件管理、更新日志、配置指引、逐条开关、图表 unit 参数、文字不被截断等）要同步；只影响「长什么样」的不抄。电脑版自己的界面用电脑版现有组件和 CSS 变量实现。
+
+### 3. 代码与资源映射（电脑版）
+
+| 鸿蒙上游 | 电脑版 | 注意 |
+| --- | --- | --- |
+| entry/src/main/ets/{common,model,service,export,data} 纯逻辑 | src/core/ 同名文件（.ets→.ts） | @kit.* 由 src/core/platform/kit/ 别名承接；平台补丁见 docs/PORTING.md 第 5 节，同步后要重新施加 |
+| viewmodel/ChatViewModel.ets 的循环/会话/设置运行态 | src/main/session/SessionManager.ts + 相关 core service | 电脑版没有 ViewModel，AI 循环和会话编排都在主进程 |
+| ArkUI pages/、views/ | src/renderer/src/components/ 或直接在 SettingsPage.tsx 做子视图 | 只搬功能；电脑版是整页浮层/React 组件，没有 ArkUI pages/ 路由 |
+| entry/src/main/resources/rawfile/skills/ | resources/skills/（整棵替换） | Skills v2 是平铺 47 支，元数据在 SKILL.md frontmatter，目录由上游 SkillCatalog.ts 生成物提供；旧的两层路由目录直接删掉 |
+| tooling/python/local-pkgs/guncat_office/ | resources/python/guncat_office/ | 只复制纯 Python 源码（排除 __pycache__）；不要复制鸿蒙的 rawfile/python 运行库。resources/ 会被打包脚本整棵复制 |
+| 其它 rawfile/ 资源（提示词、tier、releases、guides、licenses） | resources/ 对应位置 | 电脑版自己的发布说明放 resources/releases/，不要复制鸿蒙的发布说明 |
+| rawfile/interactive-tier-*.md、各智能体提示词 | resources/ 同名文件 | 只合并功能/丰富度变化；保留电脑版桌面口径，不要把「手机竖屏优先」带回电脑版 |
+
+技能/Office 的电脑端事实：run_python 通过**本机 Python** 运行（不是进程内原生 CPython），guncat_office 随包放在 resources/python 并加入 PYTHONPATH；技能文档里的 shell 在电脑版对应 run_command。Office Studio 依赖本机 Python 及第三方库（python-pptx/python-docx/openpyxl/XlsxWriter/Pillow/lxml/numpy 等），缺解释器/缺库时工具要返回可行动错误；旧 write_* 工具保留为兜底。新版本若更新了 guncat_office 或 skills 脚本，整棵覆盖后跑一遍 Office/技能自测。
+
+### 4. 版本号与发布材料必须同发
+
+- 电脑版版本号同步到上游目标版本：package.json、package-lock.json、src/core/common/Constants.ts 的 APP_VERSION、README.md / README_EN.md 的徽章与版本行、installer/src/shell.xaml 的默认版本、scripts/electron-stub.ts。
+- CHANGELOG.md 写**电脑版自己**的 X.Y.Z 小节（写实际同步/适配/未同步的项，不要把鸿蒙 UI/性能改动或未实现的能力写成已有）；resources/releases/vX.Y.Z.md 与 src/core/common/ReleaseNotes.ts（固定顺序，从新到旧，不自动排序）同步。
+- 版本号对齐的终点是：跨端能同发相同版本号（如 8.0.0），且电脑版文档不误导用户以为 UI 长相/平台能力与鸿蒙完全一致。
+
+### 5. 验证、打包、提交
+
+1. npm run typecheck；必要时分别 typecheck:node / typecheck:web。
+2. npm run smoke（会先 build）：guard-corpus / run-smoke / usage-check / render-check / ipc-check / startup-check / check-emoji。同步后旧断言里的工具数、技能数、版本号、技能 id 列表、提示词文案等需要按新事实更新；新增功能补回归（纯逻辑进 run-smoke，界面进 render-check，IPC 进 ipc-check）。AIGC 开关默认关闭必须有回归。
+3. npm run dist:setup 重新打包（不加 --skip-build），产物 release/Guncat-Work-<version>-setup.exe；向用户报告版本号、产物路径与体积。
+4. 提交：chore(release): 同步鸿蒙版 X.Y.Z 新功能到电脑版（或按功能拆 feat(...): ...），不建 PR、不折腾复杂流程。
+5. 更新 docs/PORTING.md：补本次同步新增/变更的差异补丁（上游覆盖后要重新施加的）和有意保留的平台差异；README 的能力/工具/技能数量/已知限制同步。
+
+### 6. 容易踩的坑
+
+- **以 HEAD 最终文件为准**：上游可能先提交功能、后续再修（如 AIGC 默认关闭、技能脚本修复）；git show <旧 commit> 不等于最终行为。
+- **上游 diff 里纯数据/生成物**：SkillCatalog.ts 是生成物，直接复制不要手改；resources/skills 整棵替换比按文件合并可靠。
+- **不要把电脑版已有桌面补丁冲掉**：PromptBuilder 的桌面措辞、Workspace/WorkFile 的 run_command/docx_render、PDF/SVG 异步后端等，合并时逐条核对。
+- **新增 IPC 要四处齐全**：src/ipc/contract.ts 的 INVOKE、src/main/ipc.ts handler、src/preload/index.ts、src/renderer/src/env.d.ts 类型。
+- **AIGC 标识默认关闭**：升级后默认不写任何可见/隐式标识；打开后只影响之后新生成/复制/导出的内容，不改已有文件；分享/ZIP 用临时副本，不动工作区原文件。电脑版 appId 是 com.guncat.work。
+- **共享文件并发**：多 agent 同时改 SessionManager.ts、contract.ts、SettingsPage.tsx、store.ts 等时，用原子编辑并冲突重读；由 lead 做最终 diff 审查与整合。
+
 ## 构建与打包
 
 - **每次任务完成后，必须重新打包安装包**：执行 `npm run dist:setup`。

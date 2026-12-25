@@ -11,6 +11,8 @@
 // 桌面端在此之前只能去工作区列表里自己找。
 import { useState } from 'react'
 import type { ArtifactFileDto, WorkArtifactsDto } from '@ipc/contract'
+import { AigcBadge } from './AigcBadge'
+import { useStore } from '../store'
 import { IconChevronDown, IconFile } from '../icons'
 
 interface Props {
@@ -21,6 +23,8 @@ interface Props {
 
 export function WorkArtifactsCard({ artifacts, onPreview }: Props) {
   const [expanded, setExpanded] = useState(true)
+  // AI生成标识：只在用户打开开关时，产物卡片标题旁显示角标；关闭时零标识。
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
 
   if (artifacts.files.length === 0) {
     return null
@@ -33,7 +37,10 @@ export function WorkArtifactsCard({ artifacts, onPreview }: Props) {
           <IconFile size={16} />
         </span>
         <span className="artifacts__title">
-          <strong>产物</strong>
+          <span className="artifacts__title-row">
+            <strong>产物</strong>
+            {aigcEnabled ? <AigcBadge /> : null}
+          </span>
           <small>
             {`${artifacts.files.length} 个文件 · `}
             <span className="diff-stat__add">+{artifacts.totalAdds}</span>{' '}

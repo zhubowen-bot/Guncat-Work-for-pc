@@ -1,5 +1,7 @@
 // 朗读控制条：对应鸿蒙版可拖动的朗读控制条（这里固定在底部，桌面端不需要拖动）。
 import { useSpeech } from '../speech/speechStore'
+import { AigcBadge } from './AigcBadge'
+import { useStore } from '../store'
 import { IconClose, IconPause, IconPlay, IconSpeaker } from '../icons'
 
 export function SpeechBar() {
@@ -14,6 +16,8 @@ export function SpeechBar() {
   const pause = useSpeech((s) => s.pause)
   const resume = useSpeech((s) => s.resume)
   const stop = useSpeech((s) => s.stop)
+  // AI生成标识：开关打开时朗读控制条显示角标（朗读的是 AI 生成的回答）；关闭时不显示。
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
 
   if (!speaking) {
     return null
@@ -24,6 +28,7 @@ export function SpeechBar() {
       <span className="speech-bar__icon">
         <IconSpeaker size={16} />
       </span>
+      {aigcEnabled ? <AigcBadge /> : null}
 
       <button
         className="icon-btn"

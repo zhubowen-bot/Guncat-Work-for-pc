@@ -12,11 +12,11 @@
 ![Electron](https://img.shields.io/badge/Electron-38-blue)
 ![React](https://img.shields.io/badge/React-19-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
-![version](https://img.shields.io/badge/version-7.3.0-blue)
+![version](https://img.shields.io/badge/version-8.0.0-blue)
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![forms](https://img.shields.io/badge/Agent%20Forms-Intelligent%20UI%20%2B%20Harness-blueviolet)
-![tools](https://img.shields.io/badge/built--in%20tools-46-informational)
-![skills](https://img.shields.io/badge/skills-37-informational)
+![tools](https://img.shields.io/badge/built--in%20tools-53-informational)
+![skills](https://img.shields.io/badge/skills-47-informational)
 ![shell audit](https://img.shields.io/badge/shell%20audit-163%20rules-red)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![CI](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml/badge.svg)](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml)
@@ -26,11 +26,11 @@
 | Mode | Inspiration | What it does |
 | --- | --- | --- |
 | ✦ **Interactive mode** | GPT's **Intelligent UI** | One prompt produces a working interface; zero tool calls and a single render pass by default, controls recompute instantly as you drag them; nine capability-scheduling tiers (Lite through LLM Evaluation) |
-| 🛠 **Work mode** | **DeepSeek Harness** (dsh, Codex-style agent loop) | Multi-turn tool loops + a per-session sandbox workspace + 46 built-in tools, so long-running tasks run autonomously |
+| 🛠 **Work mode** | **DeepSeek Harness** (dsh, Codex-style agent loop) | Multi-turn tool loops + a per-session sandbox workspace + 53 built-in tools, so long-running tasks run autonomously |
 | Chat mode | — | Plain conversation, no sandbox workspace |
 
 Work mode and interactive mode **share the same agent loop and sandbox workspace**; what differs is
-behavioural discipline and **the tool surface exposed** — work mode gets all 46 tools, multi-turn tool
+behavioural discipline and **the tool surface exposed** — work mode gets all 53 tools, multi-turn tool
 loops and long-horizon delivery, while interactive mode only receives **28** (read material / compute
 real numbers / verify external facts / emit files). Work-mode long-horizon and maintenance tools
 (`goal_*` / `schedule_*` / `subagent` / `session_search` / `edit`) never appear in its requests, which
@@ -50,8 +50,10 @@ mode that can run commands must have somewhere for a human to see and approve th
   no longer plain text but an **interface program** which the app renders as draggable, clickable UI
   whose parameters can be changed with instant recomputation (8 chart types: bar / line / area /
   horizontal bar / donut / radial / radar / stacked bar, plus tables, metric cards, image walls, tabs /
-  accordions / step bars / card blocks and a full set of form controls); work mode brings the core
-  DeepSeek Harness agent loop to the desktop.
+  accordions / step bars / card blocks and a full set of form controls). Every interactive answer ends with a fixed
+  **one-sentence summary card** (a `Summary` component, with a first-sentence fallback when the model omits it or output is
+  truncated); `PieChart` gains an optional `unit` argument for legend/total units; radar labels sit at their vertices and
+  data text is no longer ellipsised. Work mode brings the core DeepSeek Harness agent loop to the desktop.
 - **Personal instructions**: Settings → "Model & Capabilities" → "Personal Instructions" keeps your
   long-term preferences (tone, formatting, terminology, working habits and so on) in one place, so you
   do not have to restate them in every conversation. Each instruction takes an optional name (40
@@ -68,23 +70,64 @@ mode that can run commands must have somewhere for a human to see and approve th
   compaction), never to internal requests such as subagents, title generation or context
   summarisation, and they never change the tool surface or permissions; they are stored locally only,
   never uploaded or cloud-synced, with each instruction capped at 8000 characters and the appended
-  section at 16000 characters, truncated in order and marked when exceeded.
+  section at 16000 characters, truncated in order and marked when exceeded. Each instruction has its own on/off switch:
+  disabling keeps its text and scopes, marks it "disabled" and simply stops injecting it; new items default to enabled and
+  legacy data without the flag is treated as enabled.
 - **Three protocols**: OpenAI Completions (`/chat/completions`), OpenAI Responses (`/responses`) and
   Anthropic Messages (`/messages`), all supporting direct image input; deep thinking and web search are
   explicitly controlled per protocol.
 - **Built-in local web search**: bundled and always on — no toggle to flip — available in both work mode
   and chat mode, independent of any server-side web-search switch.
-- **Office output straight from the desktop**: PPT / Word / Excel / SVG are produced by local generators
-  on a JSON intermediate layer, and documents can be **read back losslessly and edited with operators**;
-  PDF and Office files are parsed entirely locally, **consuming no multimodal quota**.
-- **46 built-in tools**: file create / read / update / delete and pattern-based search, task lists,
-  image viewing, network downloads, PDF parsing, Office read/write, data-pipeline cleaning,
-  transformation and format conversion, command execution with background jobs, and a `run_js` code
-  sandbox built on `node:vm` (no network, no filesystem access, **infinite loops are hard-interrupted
-  by the engine**).
-- **37 skills**: 5 main skill routes + 7 format branches + 25 domain branches, loaded on demand when they
-  match; the PPT / Word / Excel skills use gate-style constraints that produce a verifiable self-check
-  report before delivery.
+- **Office output / Office Studio**: PPT / Word / Excel / SVG can take two paths — **Office Studio** (8.0): the PPT / Word / Excel
+  skills write Python build scripts against the bundled `guncat_office` design engine (free-form layouts, 13 themes, 70 line
+  icons, native animations / Morph / autoplay, programmatic GIF layers, publication-grade Word layout with cover / real TOC
+  field / sections / headers & footers / stat cards / three-line tables / charts / watermark / white-label, and design-grade
+  Excel with KPI boards, native charts, conditional formatting, validation, cached formulas and financial models), producing
+  per-page previews, contact sheets and QA reports; `select_artifacts` picks the final deliverables — or keep the legacy JSON
+  intermediate generators (**lossless read-back and operator edits**) for simple drafts and compatibility. PDF and Office are
+  parsed entirely locally, **consuming no multimodal quota**.
+- **53 built-in tools**: file CRUD and pattern search, task lists, image viewing (local path or public URL), network downloads,
+  PDF parsing, Office read/write, data-pipeline cleaning / transformation / format conversion, command execution with
+  background jobs, local Python execution (`run_python`, with bundled `guncat_office`), `select_artifacts` for the artifact card,
+  `extract_skill_assets` for skill scripts/templates, and a `run_js` sandbox on `node:vm` (no network, no filesystem,
+  **infinite loops hard-interrupted by the engine**). Work-mode final answers no longer force a Mermaid map or a PASS/FAIL
+  self-check report (self-checks stay internal); the artifact card is chosen by the model and is hidden when there are no
+  deliverables. Read-only `run_command` calls run concurrently with read-only file tools; compaction keeps original user
+  requirements and retries overflowed summary requests; root `AGENTS.md` / `CLAUDE.md` / `GUNCAT.md` are auto-loaded as the
+  latest project-instruction message (24,000 chars / 96 KB read cap).
+- **47 skills (Skills v2)**: flat Agent Skills under `resources/skills/<id>/` (`SKILL.md` + references + Python scripts +
+  templates), listed in compact domain groups and loaded on demand via `load_skill` (32,000 chars per file / 36,000 per result);
+  `extract_skill_assets` unpacks scripts/templates into workspace `.skills/<id>/` to run with `run_python` / `run_command`.
+  Covers office documents, data analysis & visualization, research & academia, legal, content & marketing, design & frontend,
+  business and engineering. **Desktop boundary**: `run_python` uses the local Python 3.10+ (bundled `guncat_office` is injected
+  via `PYTHONPATH`), and third-party libraries (python-pptx / python-docx / openpyxl / XlsxWriter / Pillow / lxml / numpy, …)
+  must be installed locally; when missing, the tool returns an actionable error or falls back to the legacy `write_*` tools.
+  `shell` in skill docs maps to `run_command` on the desktop.
+- **File Manager**: a sidebar entry under "New conversation" lists workspaces of historical conversations that actually contain
+  files, with All / Work / Interactive / Chat filters and sorts by last-modified, earliest-modified, last-created, earliest-created
+  or name; browse folders, preview text-like files (first 128 KB) and common images in-page, hand other formats to the system;
+  upload, create folder, rename, delete (with confirmation), export a single file / folder ZIP / whole-workspace ZIP and reveal in
+  folder. Changes hit the session's real workspace (including custom directories), invalidate old-path edit observations, refresh
+  the chat workspace on return, and are confined to the workspace root.
+- **AI-generated-content marking (off by default)**: Settings → System → AI-generated marking is one master switch, **off by
+  default and after upgrades**. When off: no badges, no copy suffix, no visible or implicit marks in exported Word / PowerPoint /
+  Excel / SVG / PNG, Office Studio output, workspace ZIP or file exports. When on: a badge on answers / work & interactive
+  replies / artifact card / read-aloud bar; copying a reply appends `AI生成` (plain) or `> AI生成` (Markdown); Word shows it at the
+  end of the body and in every page footer, PowerPoint at bottom-left of each slide, Excel in print footers, SVG at bottom-right;
+  Word / PowerPoint / Excel carry an `AIGC` custom property in `docProps/custom.xml`, SVG a `<metadata id="aigc-mark">` block and
+  PNG previews an `AIGC` tEXt chunk (GB 45438-2025 App. E fields; desktop appId `com.guncat.work`); workspace ZIP root gets
+  `_AI生成内容标识.txt` with stamped text copies (originals untouched); CSV/JSON are not altered. Only newly generated, copied or
+  exported content is affected; existing files are never rewritten.
+- **Update log / Config guide / Compliance & licenses**: Settings → System → **Update log** lists bundled PC release notes in a
+  fixed newest-to-oldest order (including `7.0.0-alpha` above `7.0.0`) and opens each as Markdown; the **DeepSeek configuration
+  guide** at the top-right of Model configuration walks through five steps (pick profile → sign up / sign in → API keys → create &
+  copy → paste back) with screenshots and an "Open DeepSeek platform" button; **Compliance & licenses** explains AI marking and
+  third-party licences for the desktop build.
+- **Image input prefers the Files API**: on official DeepSeek endpoints local images and `view_image` images are uploaded to the
+  Files API first and reused via `file_id`, falling back to inline Base64 on failure; `view_image` accepts a public image URL for
+  direct server-side reading; Anthropic and the DeepSeek Anthropic-compatible endpoint send the required `anthropic-beta` header;
+  historical images are migrated once on the first request and the outcome is stored with the session so history prefixes are
+  not rewritten again.
 - **Native Markdown**: syntax highlighting, tables, task lists, inline and block LaTeX, Mermaid diagrams
   (laid out for **desktop widescreen** and scrollable horizontally), with automatic light/dark theming.
 - **Attachments and export**: upload images / documents directly, pre-parse them, paste them into the
@@ -221,7 +264,7 @@ npm run dist       # produces release/Guncat Work-<version>/
 Output layout:
 
 ```text
-release/Guncat Work-7.3.0/
+release/Guncat Work-8.0.0/
 ├── Guncat Work.exe              ← double-click this
 ├── create-desktop-shortcut.cmd  ← double-click once to add a desktop shortcut (with the app icon)
 ├── run-compat.cmd               ← starts with --no-sandbox, without elevation
@@ -252,7 +295,7 @@ to start in compatibility mode. The full troubleshooting path is in
 If you would rather ship a single `.exe` than a folder, use the installer:
 
 ```bash
-npm run dist:setup   # produces release/Guncat-Work-<version>-setup.exe (single file, ~105 MB)
+npm run dist:setup   # produces release/Guncat-Work-<version>-setup.exe (single file, ~107 MB for 8.0.0)
 ```
 
 Double-click to install. **This installs for all users**: it defaults to `C:\Program Files\Guncat Work`,
@@ -333,13 +376,13 @@ One command runs everything: **`npm run verify`** (= typecheck + smoke, and smok
 | --- | --- | --- |
 | Types | `npm run typecheck` | `src/core` (business core) + `src/main` + `src/preload` + `src/renderer` |
 | Build | `npm run build` | main / preload / renderer artifacts |
-| Core | `npm run smoke:core` | **504 assertions**: agent loading, 45 tools, 37 skills, sandbox workspace, the `run_js` sandbox, data pipelines, persistence, three protocol endpoints, **Office toolchain end to end** (generate → read back → operator edits), **skill-system tools**, **interactive mode full chain** (parse / `$binding` recompute / action callbacks / state tail markers / form packaging), **PDF parsing** (text / search / page-to-image), **SVG rasterization** (preview PNG / docx and pptx references), **plugin hot loading**, **HTTP read-idle timeout**, plus 156 desktop-side enhancements, 12 voice-input items, 20 multi-turn chat and UI-assist items, 10 runtime snapshot items, 26 `ask_user_question` items, **423 cumulative command-execution and security-boundary assertions**, the read-before-edit guard, `@` file references, credential encryption at rest and cross-turn context |
-| Renderer | `npm run smoke:render` | **309 assertions**: `react-dom/server` renders an interface program covering the main components to HTML and asserts item by item (including how work mode and interactive mode each orchestrate, the three Markdown chains for LaTeX / code blocks / mermaid, workspace-panel upload entry and file-type icons, attachment entry and interjection button in the input area, engine grouping and workspace toggle in the sidebar, diff / task-list cards on tool rows, task-stats and goal cards, artifact summary card, table-extraction panel) |
-| Contract | `npm run smoke:ipc` | **504 assertions**: an electron stand-in really invokes **every IPC channel** the renderer calls (registration completeness, settings round-trip, session lifecycle, event push, out-of-bounds and directory-traversal rejection, guard prompts, the **full command-approval chain** (card / reject / allow-all-this-task / model review in `auto` / the four tiers), **file inbox and workspace upload**, **Word export**, **voice transcription**, **local web search**, **configuration profiles**, **chat attachments**, **scheduled reminder advancement**, **reasoning-effort pass-through**, **interjection during execution**, **task stats and goals**, **artifact summary**, **table extraction** and model-output cleanup) |
+| Core | `npm run smoke:core` | **268 assertions**: agent loading, 53 tools, 47 skills (Skills v2 catalog / load / extract / budgets), sandbox workspace, the `run_js` sandbox, data pipelines, persistence, three protocol endpoints, **Office toolchain end to end** (legacy JSON layer generate → read back → operator edits), **interactive mode full chain**, **PDF parsing**, **SVG rasterization**, **plugin hot loading**, **HTTP read-idle timeout**, plus **8.0 sync regressions** (AI marking default-off / on with Word, PPT, Excel, SVG, PNG and ZIP marks; `select_artifacts`; `view_image` bytes/URL; `ShellCommandPolicy`; `CompactionRetention`; `ProjectInstructions`; `SkillRuntime`; per-instruction enable switches; Summary / PieChart unit), plus 188 desktop-side enhancements, 12 voice-input items, 22 multi-turn chat and UI-assist items, 10 runtime snapshot items, 26 `ask_user_question` items, **469 cumulative command-execution and security-boundary assertions**, the read-before-edit guard, `@` file references, credential encryption at rest and cross-turn context |
+| Renderer | `npm run smoke:render` | **359 assertions**: `react-dom/server` renders an interface program covering the main components to HTML and asserts item by item (including how work mode and interactive mode each orchestrate, the three Markdown chains for LaTeX / code blocks / mermaid, workspace-panel upload entry and file-type icons, attachment entry and interjection button in the input area, engine grouping and workspace toggle in the sidebar, diff / task-list cards on tool rows, task-stats and goal cards, artifact summary card, table-extraction panel, personal instructions and capability tiers). The new 8.0 update log / config guide / compliance / AI badge / File Manager / one-sentence summary / PieChart unit views are covered by development-time SSR assertions (see CHANGELOG) |
+| Contract | `npm run smoke:ipc` | **576 assertions**: an electron stand-in really invokes **every IPC channel** the renderer calls (registration completeness, settings round-trip, session lifecycle and empty-draft reuse, **11 File Manager channels** (spaces / listDir / text & image preview / create folder / rename / delete / upload dedupe / export cancel / traversal rejection), **AI marking runtime + Python config sync**, **per-instruction enable switches**, **project instructions single-file priority / separate message / tag neutralisation**, event push, out-of-bounds and directory-traversal rejection, guard prompts, the **full command-approval chain**, **file inbox and workspace upload**, **Word export**, **voice transcription**, **local web search**, **configuration profiles**, **chat attachments**, **scheduled reminder advancement**, **reasoning-effort pass-through**, **interjection during execution**, **task stats and goals**, **artifact summary**, **table extraction** and model-output cleanup) |
 | Security corpus | `node scripts/guard-corpus.mjs` | **43 assertion groups / 615 cases**: 117 hard-deny, 90 risky, 47 benign spellings, 250 `^`-escaped variants and 111 "`^` between words" variants; it also self-checks that every regex in all six tables is exercised and that every case lands in the expected tier |
 | Startup | `npm run smoke:startup` | **150 assertions** (Windows; 145 on other platforms, see note below): runs the **real entry point** `src/main/index.ts` with an electron stand-in and asserts that single-instance lock → whenReady → create window → register IPC happen in order, that **both the preload path and index.html point at files that actually exist**, that the data directory was created, and that nothing throws; it also asserts taskbar identity, menu bar, window icon, scheduled-reminder startup and the icon written by the packaging script |
 | Characters | `node scripts/check-emoji.mjs src/renderer` | the renderer must contain no emoji and no symbols used as icons (use SVG components instead) |
-| All | `npm run smoke` | the four smoke suites above + the security corpus + the character scan (~1467 assertions in total on Windows) |
+| All | `npm run smoke` | the four smoke suites above + the security corpus + the character scan (**1464 assertions** in total on Windows: 43 + 268 + 68 + 359 + 576 + 150) |
 
 `npm run smoke` pulls the riskiest core code down into plain Node and exercises it along the real call
 chain, applying **exactly the same** alias rules as `electron.vite.config.ts` through esbuild — so what is
@@ -361,6 +404,16 @@ CI covers type checking, the three builds and the four smoke suites — see
 double-clicked once for real** — hosted runners are not a good place to run Electron with a window.
 
 ## Known environment limitations
+
+**Office Studio / `run_python` / skill scripts need a local Python 3.10+**: the installer does not bundle a Python interpreter or
+third-party libraries. `run_python` (and `python3` inside `run_command`) uses the local `python` (Windows tries `python`, `py -3`,
+`python3`; set `GUNCAT_PYTHON` to pick an interpreter). The bundled `resources/python/guncat_office` is injected via `PYTHONPATH`
+and can be imported directly; Office Studio also expects `python-pptx`, `python-docx`, `openpyxl`, `XlsxWriter`, `Pillow`, `lxml`,
+`numpy` and similar libraries installed locally, while some skill scripts additionally need `pandas` / `matplotlib` / `scipy` /
+`pypdf` / `reportlab` / `PyYAML`. Missing interpreters or modules return an actionable install hint; the legacy `write_docx` /
+`write_xlsx` / `write_pptx` tools and PDF/Office reading still work offline. Office previews use locally installed CJK fonts (Windows
+ships Microsoft YaHei / SimSun; make sure a CJK font exists on Linux) — the HarmonyOS Source Han Sans font is not bundled.
+Offline install example: `python -m pip install python-pptx python-docx openpyxl XlsxWriter Pillow lxml numpy`.
 
 **On some Windows development machines, Electron cannot create a GPU child process when started with the
 sandbox enabled**: after deciding "GPU process isn't usable", Chromium calls `LOG(FATAL)` and kills itself
@@ -398,7 +451,7 @@ src/
 ├── preload/      # contextBridge security bridge
 ├── renderer/     # React UI
 └── ipc/          # shared main ↔ renderer contract
-resources/        # bundled resources: agents.json, agent prompts, skill library
+resources/        # bundled resources: agents.json, prompts, 47-skill library, python/guncat_office engine, releases, guides, licences
 scripts/          # headless smoke verification, command corpus and packaging scripts
 docs/PORTING.md   # platform adaptation strategy and differences from the HarmonyOS version
 ```

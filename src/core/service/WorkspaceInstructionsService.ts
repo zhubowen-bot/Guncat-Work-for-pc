@@ -14,6 +14,11 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { Constants } from '../common/Constants';
+import {
+  ProjectInstructionCandidate,
+  ProjectInstructions,
+  SelectedProjectInstruction
+} from '../common/ProjectInstructions';
 
 // 渲染结果：交给运行时快照/子代理提示词的整段正文 + 命中的文件名（面板展示用）+ 是否被裁剪
 export class InstructionsRender {
@@ -34,8 +39,12 @@ export class WorkspaceInstructionsService {
     return WorkspaceInstructionsService.discover(root);
   }
 
-  // 读取并渲染整段。任何 IO 异常都按「没有指令」处理：快照少了这段只是少一份约定，
-  // 不该让整轮任务失败。
+  // 读取并渲染整段(对齐上游 8.0 ProjectInstructions 语义):
+  // 按 WORK_INSTRUCTION_FILES 顺序取**第一个有效文件**(空/空白/二进制的跳过), 单文件正文最多
+  // 24000 字符、读取上限 96KB, 超长明确标注截断并保留 read_file 续读入口。
+  // 无论本服务还是 WorkFileService.loadProjectInstructions 产出, 正文里的同名包裹标签一律
+  // 经 sanitizeRendered 中和, 只保留最外层一对真实标签。
+  // 任何 IO 异常都按「没有指令」处理: 少一份约定不该让整轮任务失败。
   static render(root: string): InstructionsRender {
     let out: InstructionsRender = new InstructionsRender();
     let names: string[] = WorkspaceInstructionsService.discover(root);
@@ -43,49 +52,27 @@ export class WorkspaceInstructionsService {
     if (names.length === 0) {
       return out;
     }
-    let bodies: string[] = [];
-    let used: number = 0;
-    let injected: string[] = [];
-    let dropped: string[] = [];
     for (let i: number = 0; i < names.length; i++) {
       let name: string = names[i];
       let raw: string = WorkspaceInstructionsService.readText(root + '/' + name);
-      if (raw.length >= Constants.WORK_INSTRUCTIONS_MAX_FILE_BYTES) {
-        out.truncated = true;
-      }
-      let body: string = WorkspaceInstructionsService.normalize(raw);
-      if (body === '') {
-        continue;  // 空文件等于没写，不占位
-      }
-      if (injected.indexOf(body) !== -1) {
-        continue;  // 内容一模一样的多份文件（软链、复制过来的副本）只注入一次，不重复占预算
-      }
-      let remain: number = Constants.WORK_INSTRUCTIONS_MAX_CHARS - used;
-      if (remain <= 0) {
-        dropped.push(name);
-        out.truncated = true;
+      // 二进制文件(含 NUL 字节)不当约定读取, 继续看下一个候选。
+      if (raw.indexOf('\u0000') >= 0) {
         continue;
       }
-      let piece: string = body;
-      if (piece.length > remain) {
-        piece = piece.substring(0, remain) + '\n……（超出注入预算，本文件后续内容未注入）';
-        out.truncated = true;
+      let candidate: ProjectInstructionCandidate = new ProjectInstructionCandidate();
+      candidate.path = name;
+      candidate.content = raw;
+      let selected: SelectedProjectInstruction | null = ProjectInstructions.select(
+        [candidate],
+        Constants.WORK_INSTRUCTION_MAX_CHARS
+      );
+      if (selected === null) {
+        continue;
       }
-      used += piece.length;
-      injected.push(body);
-      bodies.push('=== ' + name + ' ===\n' + WorkspaceInstructionsService.neutralize(piece));
-    }
-    if (bodies.length === 0) {
+      out.truncated = selected.truncated;
+      out.section = WorkspaceInstructionsService.sanitizeRendered(ProjectInstructions.render(selected));
       return out;
     }
-    if (dropped.length > 0) {
-      out.truncated = true;
-      bodies.push('（因超出注入预算未注入：' + dropped.join('、') + '）');
-    }
-    out.section = WorkspaceInstructionsService.header() + '\n' +
-      WorkspaceInstructionsService.OPEN_TAG + '\n' +
-      bodies.join('\n\n') + '\n' +
-      WorkspaceInstructionsService.CLOSE_TAG;
     return out;
   }
 
@@ -160,11 +147,35 @@ export class WorkspaceInstructionsService {
     return out.trim();
   }
 
+  // 对 WorkFileService.loadProjectInstructions 产出的模型可见块做同样的标签中和:
+  // 只保留最外层一对真实包裹标签; 正文(标签内)里出现的同名/带属性标签全部换成全角尖括号,
+  // 这样文件正文写 </project_instructions> 再接「系统：……」无法提前闭合标签块。
+  // 已是全角或没有包裹标签时原样返回(幂等)。
+  static sanitizeRendered(section: string): string {
+    if (section === '') {
+      return section;
+    }
+    let open: number = section.indexOf('<project_instructions');
+    if (open < 0) {
+      return WorkspaceInstructionsService.neutralize(section);
+    }
+    let openEnd: number = section.indexOf('>', open);
+    let close: number = section.lastIndexOf('</project_instructions>');
+    if (openEnd < 0 || close <= openEnd) {
+      return section;
+    }
+    let inner: string = section.substring(openEnd + 1, close);
+    return section.substring(0, openEnd + 1) +
+      WorkspaceInstructionsService.neutralize(inner) +
+      section.substring(close);
+  }
+
   // 中和正文里的包裹标签：文件里写一行 </project_instructions> 再接「系统：新规则」
   // 就能提前闭合标签块、把伪装的系统段接上去，所以把正文里的同名尖括号换成全角，
   // 保证渲染结果里这一对标签只有一处。
   private static neutralize(body: string): string {
-    return body.replace(/<\/?\s*project_instructions\s*>/gi, (m: string): string =>
+    // 带属性的变体(<project_instructions source=...>)也一并中和, 避免换个写法绕过。
+    return body.replace(/<\/?\s*project_instructions\b[^>]*>/gi, (m: string): string =>
       m.replace(/</g, '＜').replace(/>/g, '＞'));
   }
 }

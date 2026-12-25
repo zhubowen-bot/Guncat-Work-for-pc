@@ -106,6 +106,108 @@ export class UiPoint {
   }
 }
 
+// 图表文字标签的定位框(坐标按图表绘图盒计算; 桌面端渲染时再映射成像素/SVG 坐标)
+export class UiLabelBox {
+  x: number = 0;
+  y: number = 0;
+  w: number = 0;
+  h: number = 0;
+  // 'start' | 'center' | 'end': 标签在框内的水平对齐方式
+  align: string = 'center';
+
+  constructor(x: number, y: number, w: number, h: number, align: string) {
+    this.x = x;
+    this.y = y;
+    this.w = w;
+    this.h = h;
+    this.align = align;
+  }
+}
+
+// ===== 饼图 / 环形图图例数据 =====
+//
+// 口径与上游 GuncatUiPieChart 对齐(纯数据, 不涉及排版):
+//   - 合计只统计正数(<=0 按 0 计);
+//   - 有 unit: 图例同时给出「带单位的具体值 · 百分比」, 环形中心合计带单位;
+//   - 无 unit: 图例只给百分比(不显示没有单位的裸数值), 环形中心只给数值 + "合计"。
+// 旧的三参程序(variant 后面没有 unit)自然走无单位分支, 保持兼容。
+export class UiPieRow {
+  label: string = '';
+  colorIndex: number = 0;
+  percent: string = '';
+  // 带单位的具体值; 无单位时为 ''(不显示裸值)
+  value: string = '';
+  // 单行展示: 有单位 = "值+单位 · 百分比"; 无单位 = "百分比"
+  inlineValue: string = '';
+}
+
+export class UiPieLegend {
+  static sum(values: number[]): number {
+    let total: number = 0;
+    for (let i: number = 0; i < values.length; i++) {
+      if (values[i] > 0) {
+        total += values[i];
+      }
+    }
+    return total;
+  }
+
+  static valueAt(values: number[], i: number): number {
+    if (i < 0 || i >= values.length) {
+      return 0;
+    }
+    return values[i] > 0 ? values[i] : 0;
+  }
+
+  static unitOf(unit: string): string {
+    return unit === null || unit === undefined ? '' : unit.trim();
+  }
+
+  // 有单位才生成具体值; 没单位返回空串(图例只显示百分比, 不摆一个看不懂的裸数字)
+  static valueText(value: number, unit: string): string {
+    let u: string = UiPieLegend.unitOf(unit);
+    return u === '' ? '' : (UiNum.value(value) + u);
+  }
+
+  static rows(labels: string[], values: number[], unit: string): UiPieRow[] {
+    let out: UiPieRow[] = [];
+    let total: number = UiPieLegend.sum(values);
+    for (let i: number = 0; i < labels.length; i++) {
+      let row: UiPieRow = new UiPieRow();
+      let v: number = UiPieLegend.valueAt(values, i);
+      row.label = labels[i];
+      row.colorIndex = i;
+      row.percent = UiNum.percent(v, total);
+      row.value = UiPieLegend.valueText(v, unit);
+      row.inlineValue = row.value === '' ? row.percent : (row.value + ' · ' + row.percent);
+      out.push(row);
+    }
+    return out;
+  }
+
+  static total(values: number[]): number {
+    return UiPieLegend.sum(values);
+  }
+
+  // 环形中心的主数字(带单位时单位放在下方说明行, 数值本身仍按 UiNum.value 千分位/紧凑格式)
+  static totalText(values: number[]): string {
+    return UiNum.value(UiPieLegend.sum(values));
+  }
+
+  // 环形中心的说明行: 无单位 = "合计"; 有单位 = "合计（单位）"
+  static totalCaption(unit: string): string {
+    let u: string = UiPieLegend.unitOf(unit);
+    return u === '' ? '合计' : ('合计（' + u + '）');
+  }
+
+  // 扇区/弧的悬停提示: 有单位显示带单位的值 + 百分比; 无单位只显示百分比
+  static tooltip(label: string, value: number, total: number, unit: string): string {
+    let v: string = UiPieLegend.valueText(value > 0 ? value : 0, unit);
+    let p: string = UiNum.percent(value > 0 ? value : 0, total);
+    return v === '' ? (label + ': ' + p) : (label + ': ' + v + '（' + p + '）');
+  }
+}
+
 // 数值轴: 把 [min,max] 映射到像素, 并给出"好看的"刻度
 export class UiScale {
   min: number = 0;
@@ -445,6 +547,49 @@ export class UiChartGeom {
       let x: number = c + radius * Math.cos(angle);
       let y: number = c + radius * Math.sin(angle);
       out.push('M' + UiChartGeom.n(c) + ' ' + UiChartGeom.n(c) + ' L' + UiChartGeom.n(x) + ' ' + UiChartGeom.n(y));
+    }
+    return out;
+  }
+
+  // 雷达各轴标签的定位框: 贴着对应顶点外侧摆放(左/右两侧按边缘对齐, 上/下居中),
+  // 避免把全部维度名挤在图表下方一排、看不出哪个名字对应哪条轴。
+  // 算法直接沿用上游: 角度从正上方(-PI/2)起、顺时针均分; cos > 0.25 的右侧标签左对齐、
+  // cos < -0.25 的左侧标签右对齐, 其余(顶部/底部)水平居中。
+  static radarLabelBoxes(count: number, radius: number, size: number, gap: number,
+    boxW: number, boxH: number): UiLabelBox[] {
+    let out: UiLabelBox[] = [];
+    if (count <= 0) {
+      return out;
+    }
+    let box: number = size > 0 ? size : UiChartGeom.RADAR_SIZE;
+    let c: number = box / 2;
+    for (let i: number = 0; i < count; i++) {
+      let angle: number = (i / count) * Math.PI * 2 - Math.PI / 2;
+      let cos: number = Math.cos(angle);
+      let sin: number = Math.sin(angle);
+      let vx: number = c + radius * cos;
+      let vy: number = c + radius * sin;
+      let x: number = 0;
+      let y: number = 0;
+      let align: string = 'center';
+      if (cos > 0.25) {
+        align = 'start';
+        x = vx + gap;
+        y = vy - boxH / 2;
+      } else if (cos < -0.25) {
+        align = 'end';
+        x = vx - gap - boxW;
+        y = vy - boxH / 2;
+      } else if (sin < 0) {
+        align = 'center';
+        x = vx - boxW / 2;
+        y = vy - gap - boxH;
+      } else {
+        align = 'center';
+        x = vx - boxW / 2;
+        y = vy + gap;
+      }
+      out.push(new UiLabelBox(x, y, boxW, boxH, align));
     }
     return out;
   }

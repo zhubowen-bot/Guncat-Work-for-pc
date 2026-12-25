@@ -183,7 +183,7 @@ export const app = {
     return 'Guncat Work'
   },
   getVersion(): string {
-    return '7.3.0-test'
+    return '8.0.0-test'
   },
   getPath(name: string): string {
     if (paths[name] !== undefined) {

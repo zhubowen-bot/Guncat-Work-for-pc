@@ -15,6 +15,7 @@ import {
   IconChat,
   IconChevronDown,
   IconChevronRight,
+  IconFileManager,
   IconFolder,
   IconInteractive,
   IconPlus,
@@ -120,6 +121,7 @@ export function Sidebar() {
   const deleteConversation = useStore((s) => s.deleteConversation)
   const openSettings = useStore((s) => s.openSettings)
   const openUsage = useStore((s) => s.openUsage)
+  const openFileManager = useStore((s) => s.openFileManager)
   const running = useStore((s) => s.running)
   const workspaceOpen = useStore((s) => s.workspaceOpen)
   const toggleWorkspace = useStore((s) => s.toggleWorkspace)
@@ -153,6 +155,15 @@ export function Sidebar() {
           onClick={() => void createConversation()}
         >
           <IconPlus size={19} />
+        </button>
+        {/* 折叠态下「文件管理」入口：与宽侧栏新建会话下方的入口同义 */}
+        <button
+          className="rail__btn"
+          title="文件管理"
+          aria-label="文件管理"
+          onClick={() => openFileManager(true)}
+        >
+          <IconFileManager size={19} />
         </button>
         <div className="rail__spacer" />
         {/* 折叠后侧栏底部的「工作区」入口会整块消失，这里必须补一个 ——
@@ -198,6 +209,16 @@ export function Sidebar() {
         >
           <IconPlus size={15} />
           新建会话
+        </button>
+        {/* 文件管理（8.0）：排在新建会话下方，与新建会话一样是全局入口 */}
+        <button
+          className="btn btn--block btn--ghost sidebar__files"
+          title="浏览、预览并整理各历史对话工作区中的文件"
+          aria-label="文件管理"
+          onClick={() => openFileManager(true)}
+        >
+          <IconFileManager size={15} />
+          文件管理
         </button>
       </div>
 

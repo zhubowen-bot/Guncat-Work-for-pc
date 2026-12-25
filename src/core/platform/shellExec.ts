@@ -6,7 +6,11 @@
 // 安全策略（危险判定、审批、权限档位）全部留在 service 层 —— 策略可以脱离真实进程做断言，
 // 进程细节也不会渗进端口代码。
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
 import process from 'node:process'
+import { resource } from './appPaths'
+import { AigcMark } from '../common/AigcMark'
 
 /**
  * 传给子进程的环境变量白名单。
@@ -53,6 +57,23 @@ export function buildCleanEnv(): Record<string, string> {
   }
   for (const key of Object.keys(ENV_FORCED)) {
     env[key] = ENV_FORCED[key]
+  }
+  // 电脑版 Office Studio / 技能脚本：run_command 里的 `python3 ...` 也能直接 import 随包的
+  // guncat_office（只前置应用自带目录，不继承调用方的 PYTHONPATH，避免环境变量注入）；
+  // 同时把「AI生成标识」总开关传给 Python 引擎（与 run_python 的 GUNCAT_AIGC_MARK 同源）。
+  try {
+    const bundled: string = resource('python')
+    if (fs.existsSync(bundled)) {
+      const inherited: string = (process.env.PYTHONPATH ?? '').trim()
+      env['PYTHONPATH'] = inherited !== '' ? bundled + path.delimiter + inherited : bundled
+    }
+  } catch (e) {
+    // appPaths 未初始化（纯逻辑测试）时跳过；不影响命令执行。
+  }
+  try {
+    env['GUNCAT_AIGC_MARK'] = AigcMark.isEnabled() ? '1' : '0'
+  } catch (e) {
+    // 纯逻辑测试环境无 AigcMark 状态时按默认关闭处理。
   }
   return env
 }

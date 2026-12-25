@@ -37,6 +37,15 @@ import { PersonalInstruction } from '../src/core/model/PersonalInstruction'
 import { PersonalInstructionPrompt } from '../src/core/common/PersonalInstructionPrompt'
 import { PersonalInstructionStore } from '../src/core/service/PersonalInstructionStore'
 import { DataPipeline } from '../src/core/common/DataPipeline'
+import { AigcMark } from '../src/core/common/AigcMark'
+import { ShellCommandPolicy } from '../src/core/common/ShellCommandPolicy'
+import { CompactionRetention } from '../src/core/common/CompactionRetention'
+import { ProjectInstructions } from '../src/core/common/ProjectInstructions'
+import { SkillRuntime } from '../src/core/common/SkillRuntime'
+import { SKILL_CATALOG } from '../src/core/common/SkillCatalog'
+import { GuncatUiSummary } from '../src/core/common/GuncatUiSummary'
+import { UiPieLegend } from '../src/core/common/GuncatUiPaint'
+import { unzipSync } from 'fflate'
 import { runJs } from '../src/core/platform/native/libguncatjs'
 import { http as guncatHttp } from '../src/core/platform/kit/NetworkKit'
 import {
@@ -631,14 +640,18 @@ async function main(): Promise<void> {
   )
 
   // ===== 4. 技能库 =====
-  section('4. 技能库（rawfile 技能文档）')
+  section('4. 技能库（Skills v2：47 支平铺 Agent Skills）')
   // 技能是「用到才同步进注册中心」的：先取目录文本触发一次扫描
   const skillText = WorkSkillService.listText()
   check('技能目录文本非空', skillText.length > 0, `${skillText.length} 字`)
+  check('技能目录按领域分组并写明电脑端运行方式', skillText.includes('## 办公文档') && skillText.includes('run_command') && skillText.includes('guncat_office'))
   const skills = ToolRegistry.skillList()
-  check('技能已同步进工具注册中心', skills.length > 0, `${skills.length} 项`)
-  const loaded = await WorkSkillService.load(ctx, 'data', 'SKILL.md')
-  check('可按需加载技能正文', loaded.length > 100, `data/SKILL.md ${loaded.length} 字`)
+  check('技能已同步进工具注册中心', skills.length === 47, `${skills.length} 项`)
+  const loaded = await WorkSkillService.load(ctx, 'data-analysis', 'SKILL.md')
+  check('可按需加载技能正文', !loaded.startsWith('ERROR') && loaded.length > 100, `data-analysis/SKILL.md ${loaded.length} 字`)
+  check('技能正文附资源索引与电脑版运行说明', loaded.includes('本技能随包资源') && loaded.includes('电脑版运行说明'))
+  const badSkill = await WorkSkillService.load(ctx, 'docx', 'reference/no-such.md')
+  check('未登记的资源不给读并列出可用文件', badSkill.startsWith('ERROR') && badSkill.includes('可用文件') && badSkill.includes('SKILL.md'), badSkill.slice(0, 80))
 
   // ===== 5. 沙箱工作区文件操作 =====
   section('5. 沙箱工作区')
@@ -1152,18 +1165,25 @@ async function main(): Promise<void> {
   const listSkills = await callTool('list_skills', {})
   check('list_skills 成功', listSkills.ok, listSkills.output.slice(0, 100))
   check('技能清单含主 Skill', listSkills.output.includes('ppt') && listSkills.output.includes('docx'))
-  check('技能清单含数据管道技能', listSkills.output.includes('data'))
+  check('技能清单含数据分析与商业计划等新技能', listSkills.output.includes('data-analysis') && listSkills.output.includes('business-plan') && listSkills.output.includes('contract-review'))
 
   const loadPpt = await callTool('load_skill', { name: 'ppt' })
   check('load_skill(ppt) 成功', loadPpt.ok, loadPpt.output.slice(0, 100))
   check('技能正文已加载', loadPpt.output.length > 2000, `${loadPpt.output.length} 字`)
 
-  // 参考文件：主 Skill 的 reference/ 子目录（docx 技能带 6 篇参考文档）
-  const loadBranch = await callTool('load_skill', { name: 'docx', file: 'reference/doc-dsl.md' })
-  check('可按路径加载技能参考文档', loadBranch.ok, loadBranch.output.slice(0, 90))
+  // 参考文件：Skills v2 的 docx 技能参考在 reference/ 下（studio-api.md / playbooks.md 等）
+  const loadBranch = await callTool('load_skill', { name: 'docx', file: 'reference/studio-api.md' })
+  check('可按路径加载技能参考文档', loadBranch.ok && loadBranch.output.includes('guncat_office'), loadBranch.output.slice(0, 90))
 
-  const loadBadFile = await callTool('load_skill', { name: 'data', file: 'reference/recipes.md' })
-  check('缺失的参考文件给出可用清单', !loadBadFile.ok && loadBadFile.output.includes('SKILL.md'), loadBadFile.output.slice(0, 70))
+  const loadBadFile = await callTool('load_skill', { name: 'docx', file: 'reference/doc-dsl.md' })
+  check('缺失的参考文件给出可用清单', !loadBadFile.ok && loadBadFile.output.includes('可用文件') && loadBadFile.output.includes('SKILL.md'), loadBadFile.output.slice(0, 90))
+
+  const extracted = await callTool('extract_skill_assets', { name: 'html' })
+  check('extract_skill_assets 释放脚本/模板到工作区 .skills/<id>/', extracted.ok && fs.existsSync(path.join(wsRoot, '.skills/html/SKILL.md')) === false && fs.existsSync(path.join(wsRoot, '.skills/html/references')), extracted.output.slice(0, 120))
+  const extractAgain = await callTool('extract_skill_assets', { name: 'html' })
+  check('extract_skill_assets 重复调用幂等', extractAgain.ok && extractAgain.output.includes('已覆盖旧版本'), extractAgain.output.slice(0, 80))
+  const pureSkill = await callTool('extract_skill_assets', { name: 'academic-writing' })
+  check('纯指导型技能提示无需释放', pureSkill.ok && pureSkill.output.includes('纯指导型'), pureSkill.output.slice(0, 70))
 
   const loadMissing = await callTool('load_skill', { name: 'no-such-skill' })
   check('不存在的技能给出明确错误', !loadMissing.ok, loadMissing.output.slice(0, 80))
@@ -1283,20 +1303,22 @@ async function main(): Promise<void> {
     `${previewBytes.readUInt32BE(16)}x${previewBytes.readUInt32BE(20)}`
   )
 
-  // ===== 18b. view_image：真图必须带 dataUrl，假图必须报错 =====
+  // ===== 18b. view_image：真图必须带原始字节，假图必须报错 =====
   //
   // 用户报障：有效 PNG 只得到一句固定文案、模型收不到任何像素；而 131 字节纯文本
-  // 改名 .png 也照样“成功”。根因有两层，这里分别钉住：
-  //   1) 工具侧不再“扩展名对了就成功”，必须按字节探测/解码出真实图片；
-  //   2) 循环侧必须把 imageDataUrl 作为下一条 user 多模态消息追加进历史。
+  // 改名 .png 也照样“成功”。8.0 起本地图片不再预编码 dataUrl，而是返回原始字节
+  // （imageBytes/imageMime/imageName），由循环侧优先上传 Files API，失败才回退 Base64。
   section('18b. view_image 内容校验与视觉注入')
   const viewValid = await callTool('view_image', { path: 'art/badge_preview.png' })
   check('view_image 对真实 PNG 成功', viewValid.ok, viewValid.output.slice(0, 160))
   check(
-    'view_image 返回了真实图片 dataUrl（而不是只有成功文案）',
-    viewValid.imageDataUrl.startsWith('data:image/png;base64,') && viewValid.imageDataUrl.length > 1000,
-    `${viewValid.imageDataUrl.length} 字符`
+    'view_image 返回了真实图片原始字节与 MIME/名称（不预编码 dataUrl）',
+    viewValid.imageBytes instanceof ArrayBuffer && viewValid.imageBytes.byteLength > 1000 &&
+      viewValid.imageMime === 'image/png' && viewValid.imageName === 'badge_preview.png' &&
+      viewValid.imageDataUrl === '',
+    `${viewValid.imageBytes ? viewValid.imageBytes.byteLength : 0} 字节 / ${viewValid.imageMime} / dataUrl=${viewValid.imageDataUrl.length}`
   )
+  check('本地图片不带网络 URL', viewValid.imageUrl === '')
   check(
     '成功文案包含真实尺寸（来自解码结果）',
     viewValid.output.includes('512×256'),
@@ -1307,7 +1329,17 @@ async function main(): Promise<void> {
   fs.writeFileSync(path.join(wsRoot, 'art/fake_image.png'), 'this is plain text, not a png\n', 'utf8')
   const viewFake = await callTool('view_image', { path: 'art/fake_image.png' })
   check('view_image 拒绝纯文本伪装的 .png', !viewFake.ok, viewFake.output.slice(0, 160))
-  check('伪装文件不会返回 dataUrl', viewFake.imageDataUrl === '')
+  check('伪装文件不会返回图片字节或 dataUrl', viewFake.imageDataUrl === '' && viewFake.imageBytes === null)
+
+  // 8.0：公网图片 URL 直接透传（不下载、不上传），由模型服务端读取
+  const viewUrl = await callTool('view_image', { url: 'https://example.com/a.png' })
+  check('view_image(url) 直接透传网络图片地址', viewUrl.ok && viewUrl.imageUrl === 'https://example.com/a.png' && viewUrl.imageBytes === null, viewUrl.output.slice(0, 100))
+  const viewUrlBad = await callTool('view_image', { url: 'file:///C:/Windows/win.ini' })
+  check('view_image 拒绝非 http(s) URL', !viewUrlBad.ok && viewUrlBad.output.includes('http'))
+  const viewBoth = await callTool('view_image', { path: 'art/badge_preview.png', url: 'https://example.com/a.png' })
+  check('view_image path 与 url 互斥', !viewBoth.ok, viewBoth.output.slice(0, 80))
+  const viewTooLong = await callTool('view_image', { url: 'https://example.com/' + 'a'.repeat(9000) })
+  check('view_image 拒绝超过 8192 字符的 URL', !viewTooLong.ok, viewTooLong.output.slice(0, 90))
   check(
     '伪装文件报错说明原因（不是静默成功）',
     viewFake.output.includes('不是有效的图片'),
@@ -1333,14 +1365,18 @@ async function main(): Promise<void> {
   const attachment: ToolImageAttachment = new ToolImageAttachment()
   attachment.toolName = 'view_image'
   attachment.argsJson = '{"path":"art/badge_preview.png"}'
-  attachment.imageDataUrl = viewValid.imageDataUrl
+  attachment.imageBytes = viewValid.imageBytes
+  attachment.imageMime = viewValid.imageMime
+  attachment.imageName = viewValid.imageName
   attachment.note = viewValid.output
   const injected = AgentLoopService.appendToolImageMessages(injectionMessages, [attachment])
   check('循环把工具图片追加为一条 user 消息', injected === 1 && injectionMessages.length === 3)
   check(
-    '注入消息带图片 dataUrl 且说明里保留真实路径',
+    '注入消息带图片原始字节与 MIME，说明里保留真实路径',
     injectionMessages[2].role === 'user' &&
-      injectionMessages[2].imageDataUrl === viewValid.imageDataUrl &&
+      injectionMessages[2].imageBytes === viewValid.imageBytes &&
+      injectionMessages[2].imageMime === 'image/png' &&
+      injectionMessages[2].imageDataUrl === '' &&
       injectionMessages[2].content.includes('art/badge_preview.png'),
     injectionMessages[2].content.slice(0, 100)
   )
@@ -1492,6 +1528,218 @@ async function main(): Promise<void> {
   )
   check('掐断时仍然派发 dataEnd，端口代码不会停在半途', endedB)
   stopServer(stalled.server)
+
+  // ===== 20. 8.0.0 同步回归 =====
+  section('20. 8.0.0 同步回归（AIGC 标识 / select_artifacts / 压缩保留 / 项目指令 / 个性化指令开关 / 一句话总结）')
+
+  // --- AIGC 标识：默认关闭；关闭时任何 stamp 都不改内容；开启后才写显式与隐式标识 ---
+  check('AI生成标识默认关闭（升级后也关闭）', AigcMark.isEnabled() === false)
+  const svgOffTpl = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"></svg>'
+  check(
+    '关闭时纯文本 / Markdown / HTML / SVG 均原样返回',
+    AigcMark.stampPlainText('结论。') === '结论。' &&
+      AigcMark.stampMarkdown('结论。') === '结论。' &&
+      AigcMark.stampHtml('<html><body>正文</body></html>') === '<html><body>正文</body></html>' &&
+      AigcMark.stampSvg(svgOffTpl, 'GW-OFF') === svgOffTpl
+  )
+  const pngOffBase = new Uint8Array(fs.readFileSync(path.join(wsRoot, 'art/badge_preview.png')))
+  check('关闭时 PNG 预览不写 tEXt AIGC 块', AigcMark.stampPng(pngOffBase, 'GW-OFF') === pngOffBase)
+  const docxOffBuild = await callTool('write_docx', { path: 'out/aigc_off.docx', markdown: '# 标题\n\n正文。' })
+  const zipOffEntries = unzipSync(new Uint8Array(fs.readFileSync(path.join(wsRoot, 'out/aigc_off.docx'))))
+  check(
+    '关闭时 write_docx 不新增 custom.xml / footer / 正文尾标',
+    docxOffBuild.ok &&
+      zipOffEntries['docProps/custom.xml'] === undefined &&
+      zipOffEntries['word/footer1.xml'] === undefined &&
+      !Buffer.from(zipOffEntries['word/document.xml']).toString('utf8').includes('AI生成')
+  )
+  // 准备一个会被纳入 ZIP 的 Markdown 原文
+  fs.mkdirSync(path.join(wsRoot, 'docs'), { recursive: true })
+  fs.writeFileSync(path.join(wsRoot, 'docs/aigc_note.md'), '原始正文。', 'utf8')
+  const zipBeforeAigc = unzipSync(new Uint8Array(WorkFileService.zipWorkspace(ctx, convId)))
+  check(
+    '关闭时工作区 ZIP 不含说明文件、文本副本不加标识',
+    Object.keys(zipBeforeAigc).every((n) => !n.includes('AI生成内容标识.txt')) &&
+      Buffer.from(zipBeforeAigc['docs/aigc_note.md']).toString('utf8') === '原始正文。'
+  )
+
+  AigcMark.setEnabled(true)
+  try {
+    const plainOn = AigcMark.stampPlainText('结论。')
+    check('开启时纯文本末尾追加 AI生成且幂等', plainOn.endsWith('AI生成') && AigcMark.stampPlainText(plainOn) === plainOn)
+    const mdOn = AigcMark.stampMarkdown('结论。')
+    check('开启时 Markdown 末尾追加引用式 > AI生成', mdOn.endsWith('> AI生成'))
+    const htmlOn = AigcMark.stampHtml('<html><body>正文</body></html>')
+    check('开启时 HTML 在 body 结束前插入 AI生成 角标', htmlOn.includes('<footer') && htmlOn.indexOf('</body>') > htmlOn.indexOf('AI生成'))
+    const svgOn = AigcMark.stampSvg(svgOffTpl, 'GW-ON')
+    check('开启时 SVG 写入 aigc-mark metadata 与右下角可见标识', svgOn.includes('<metadata id="aigc-mark">') && svgOn.includes('>AI生成</text>'))
+    const pngOn = AigcMark.stampPng(pngOffBase, 'GW-ON')
+    check('开启时 PNG 预览写入 AIGC tEXt 块且重复 stamp 幂等', Buffer.from(pngOn).includes(Buffer.from('AIGC\u0000')) && AigcMark.stampPng(pngOn, 'GW-ON').length === pngOn.length)
+    const docxOnBuild = await callTool('write_docx', { path: 'out/aigc_on.docx', markdown: '# 标题\n\n正文。' })
+    const zipOnEntries = unzipSync(new Uint8Array(fs.readFileSync(path.join(wsRoot, 'out/aigc_on.docx'))))
+    const onCustomXml = zipOnEntries['docProps/custom.xml'] ? Buffer.from(zipOnEntries['docProps/custom.xml']).toString('utf8') : ''
+    check(
+      '开启时 write_docx 写入 custom.xml（AIGC + 电脑版 appId）与页脚标识',
+      docxOnBuild.ok &&
+        onCustomXml.includes('AIGC') && onCustomXml.includes('com.guncat.work') &&
+        onCustomXml.includes('ProduceID') &&
+        zipOnEntries['word/footer1.xml'] !== undefined &&
+        Buffer.from(zipOnEntries['word/footer1.xml']).toString('utf8').includes('AI生成') &&
+        Buffer.from(zipOnEntries['word/document.xml']).toString('utf8').includes('AI生成')
+    )
+    const zipOn = unzipSync(new Uint8Array(WorkFileService.zipWorkspace(ctx, convId)))
+    const noticeNames = Object.keys(zipOn).filter((n) => n.includes('AI生成内容标识.txt'))
+    check(
+      '开启时工作区 ZIP 根附说明文件、文本副本带标识、原文件不变',
+      noticeNames.length === 1 && noticeNames[0] === '_AI生成内容标识.txt' &&
+        Buffer.from(zipOn['docs/aigc_note.md']).toString('utf8').includes('AI生成') &&
+        fs.readFileSync(path.join(wsRoot, 'docs/aigc_note.md'), 'utf8') === '原始正文。'
+    )
+    const svgToolOn = await callTool('write_svg', {
+      path: 'art/aigc_svg_on.svg',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><rect width="120" height="80" fill="#eee"/></svg>'
+    })
+    const svgFileOn = fs.readFileSync(path.join(wsRoot, 'art/aigc_svg_on.svg'), 'utf8')
+    const svgPngOn = fs.readFileSync(path.join(wsRoot, 'art/aigc_svg_on_preview.png'))
+    check(
+      '开启时 write_svg 落盘 SVG 带 aigc-mark/可见标识，预览 PNG 带 AIGC tEXt 块',
+      svgToolOn.ok && svgFileOn.includes('aigc-mark') && svgFileOn.includes('AI生成') &&
+        svgPngOn.includes(Buffer.from('AIGC\u0000'))
+    )
+  } finally {
+    AigcMark.setEnabled(false)
+  }
+  const svgToolOff = await callTool('write_svg', {
+    path: 'art/aigc_svg_off.svg',
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><rect width="120" height="80" fill="#eee"/></svg>'
+  })
+  const svgFileOff = fs.readFileSync(path.join(wsRoot, 'art/aigc_svg_off.svg'), 'utf8')
+  check('关闭后重新 write_svg：SVG 与预览 PNG 均无标识', svgToolOff.ok && !svgFileOff.includes('aigc-mark') && !fs.readFileSync(path.join(wsRoot, 'art/aigc_svg_off_preview.png')).includes(Buffer.from('AIGC\u0000')))
+  check('AIGC 测试结束后已恢复关闭状态', AigcMark.isEnabled() === false)
+
+  // --- select_artifacts：真实工作区校验、整体替换、数组/JSON 字符串两种写法、空清单 ---
+  const selArray = await callTool('select_artifacts', { paths: ['out/报告.docx', 'out/报告.docx'] })
+  check(
+    'select_artifacts 接受实际数组、去重并写 meta（新产物按选定顺序）',
+    selArray.ok && selArray.meta === '{"artifacts":["out/报告.docx"]}',
+    selArray.output.slice(0, 80)
+  )
+  const selJson = await callTool('select_artifacts', { paths: '["out/报告.docx","out/aigc_on.docx"]' })
+  check(
+    'select_artifacts 接受 JSON 字符串数组并整体替换清单',
+    selJson.ok && selJson.meta === '{"artifacts":["out/报告.docx","out/aigc_on.docx"]}'
+  )
+  const selBad = await callTool('select_artifacts', { paths: ['out/不存在.docx'] })
+  check('select_artifacts 拒绝不存在的路径并给出修正提示', !selBad.ok && selBad.output.includes('不存在或不是文件') && selBad.output.includes('只列最终交付'))
+  const selDir = await callTool('select_artifacts', { paths: ['docs'] })
+  check('select_artifacts 拒绝目录（只能是文件）', !selDir.ok, selDir.output.slice(0, 80))
+  const selEmpty = await callTool('select_artifacts', { paths: [] })
+  check('select_artifacts 空数组清空清单（产物卡片不出现）', selEmpty.ok && selEmpty.meta === '{"artifacts":[]}')
+  const selMissing = await callTool('select_artifacts', {})
+  check('select_artifacts 缺 paths 报错并说明用法', !selMissing.ok && selMissing.output.includes('paths'))
+
+  // --- 纯逻辑：只读命令并发判定 ---
+  check(
+    'ShellCommandPolicy 放行静态只读命令',
+    ShellCommandPolicy.isReadOnly('ls -la') &&
+      ShellCommandPolicy.isReadOnly('cat README.md') &&
+      ShellCommandPolicy.isReadOnly('grep -n TODO src/a.ts') &&
+      ShellCommandPolicy.isReadOnly('git status') &&
+      ShellCommandPolicy.isReadOnly('git log --oneline -5') &&
+      ShellCommandPolicy.isReadOnly('git diff --stat') &&
+      ShellCommandPolicy.isReadOnly('head -20 package.json | wc -l')
+  )
+  check(
+    'ShellCommandPolicy 写入/不确定语法一律串行',
+    !ShellCommandPolicy.isReadOnly('echo hi > out.txt') &&
+      !ShellCommandPolicy.isReadOnly('echo hi | tee out.txt') &&
+      !ShellCommandPolicy.isReadOnly('ls; rm -rf x') &&
+      !ShellCommandPolicy.isReadOnly('ls && rm x') &&
+      !ShellCommandPolicy.isReadOnly('find . -delete') &&
+      !ShellCommandPolicy.isReadOnly('find . -exec rm {} ;') &&
+      !ShellCommandPolicy.isReadOnly('sed -i s/a/b/ x.txt') &&
+      !ShellCommandPolicy.isReadOnly('echo $(whoami)') &&
+      !ShellCommandPolicy.isReadOnly('echo $HOME') &&
+      !ShellCommandPolicy.isReadOnly('git commit -m x') &&
+      !ShellCommandPolicy.isReadOnly('cat a.txt &') &&
+      !ShellCommandPolicy.isReadOnly('(cat a.txt)') &&
+      !ShellCommandPolicy.isReadOnly('')
+  )
+
+  // --- 纯逻辑：压缩保留用户原话 / 项目指令 / 资源预算 / 一句话总结 ---
+  const retained = CompactionRetention.select(['旧要求', '旧要求', '中间工作', '新要求'], 16000, 6000)
+  check(
+    '压缩保留原始用户要求：按时间正序、重复只留最新',
+    retained.length === 3 && retained[0].content === '旧要求' && retained[1].content === '中间工作' && retained[2].content === '新要求'
+  )
+  check(
+    '压缩保留忽略程序注入的运行时上下文/摘要/项目指令',
+    CompactionRetention.select(['【运行时上下文】日期', '【上下文压缩】摘要', '【项目指令】约定', '真实用户要求'], 16000, 6000).length === 1
+  )
+  const retainedBudget = CompactionRetention.select(['A'.repeat(100), 'B'.repeat(100), 'C'.repeat(100)], 150, 80)
+  const retainedBudgetChars = retainedBudget.reduce((sum, item) => sum + item.content.length, 0)
+  check(
+    '压缩保留预算不足时优先最新、单条按预算上限截断且总长不超预算',
+    retainedBudget.length === 2 && retainedBudget[0].content.startsWith('B') && retainedBudget[1].content.startsWith('C') &&
+      retainedBudget[0].truncated && retainedBudget[1].truncated &&
+      retainedBudget[0].content.length <= 80 && retainedBudget[1].content.length <= 80 && retainedBudgetChars <= 150
+  )
+  const piSelected = ProjectInstructions.select(
+    [{ path: 'AGENTS.md', content: '   \n' }, { path: 'CLAUDE.md', content: '用 pnpm；提交前跑测试。' }, { path: 'GUNCAT.md', content: '不会选中' }],
+    24000
+  )
+  const piRendered = ProjectInstructions.render(piSelected)
+  check(
+    '项目指令只取优先级最高的第一个有效文件并标注来源/非权限边界',
+    piSelected !== null && piSelected.path === 'CLAUDE.md' &&
+      piRendered.includes('【项目指令】') && piRendered.includes('CLAUDE.md') &&
+      piRendered.includes('不是权限') && piRendered.includes('用 pnpm') && !piRendered.includes('不会选中')
+  )
+  const piLong = ProjectInstructions.select([{ path: 'AGENTS.md', content: 'X'.repeat(30000) }], 24000)
+  check('项目指令超过 24000 字符标注截断并保留续读提示', piLong !== null && piLong.truncated && piLong.content.length === 24000 && ProjectInstructions.render(piLong).includes('只载入前 24000 字符'))
+  check('SkillRuntime：load_skill 结果预算 36000，其它工具沿用通用上限 12000', SkillRuntime.resultLimit('load_skill') === 36000 && SkillRuntime.resultLimit('read_file') === 12000)
+  check(
+    'SkillRuntime：extract 路径拒绝穿越/绝对路径/反斜杠，合法路径落在 .skills/<id>/ 下',
+    SkillRuntime.extractRelPath('html', '../x') === '' &&
+      SkillRuntime.extractRelPath('html', '/etc/passwd') === '' &&
+      SkillRuntime.extractRelPath('html', 'a\\b') === '' &&
+      SkillRuntime.extractRelPath('html', 'scripts/check_html.py') === '.skills/html/scripts/check_html.py'
+  )
+  check('SkillCatalog 恰为 47 支且 id 唯一', SKILL_CATALOG.length === 47 && new Set(SKILL_CATALOG.map((s) => s.id)).size === 47)
+
+  const piItem = PersonalInstruction.create('偏好', '请用繁体中文回答。', [PersonalInstructionPrompt.SCOPE_WORK])
+  check(
+    '个性化指令新建默认启用并拼进所选范围提示词',
+    piItem.enabled === true &&
+      PersonalInstructionPrompt.section('work', [piItem]).includes('请用繁体中文回答。') &&
+      PersonalInstructionPrompt.section('interactive', [piItem]).trim() === ''
+  )
+  piItem.enabled = false
+  check('关闭的个性化指令不再拼进系统提示词', PersonalInstructionPrompt.section('work', [piItem]).trim() === '')
+  const piRoundTrip = PersonalInstruction.parseList(JSON.stringify([piItem.toJson()]))
+  check('关闭状态随 JSON 往返保留；旧数据缺 enabled 视为启用', piRoundTrip.length === 1 && piRoundTrip[0].enabled === false && PersonalInstruction.fromJson({ id: 'old', content: '旧指令', scopes: ['work'] })?.enabled === true)
+
+  const sumRoot1 = GuncatUiLang.render(GuncatUiLang.parse('root = Card([TextContent("第一句结论。第二句补充。"), CardHeader("标题")])'), null)
+  check('一句话总结缺失时从正文首句兜底', GuncatUiSummary.fallbackSummary(sumRoot1) === '第一句结论。')
+  const sumRoot2 = GuncatUiLang.render(GuncatUiLang.parse('root = Card([TextContent("正文。"), Summary("最重要的结论。")])'), null)
+  check('已有非空 Summary 时不再追加兜底、只显示一次', GuncatUiSummary.fallbackSummary(sumRoot2) === '' && GuncatUiSummary.hasSummaryElement(sumRoot2))
+  const sumRoot3 = GuncatUiLang.render(GuncatUiLang.parse('root = Card([CardHeader("只有标题的界面")])'), null)
+  check('无正文时从卡片标题兜底；空界面不强行生成', GuncatUiSummary.fallbackSummary(sumRoot3) === '只有标题的界面' && GuncatUiSummary.fallbackSummary(null) === '')
+  const pieLib = GuncatUiLibrary.def('PieChart')
+  const pieParams = pieLib ? pieLib.params.map((p) => p.name) : []
+  check('PieChart 契约新增可选 unit（第 4 个参数）', pieParams.join(',') === 'labels,values,variant,unit' && GuncatUiLibrary.def('Summary') !== null)
+  const pieOn = GuncatUiLang.render(GuncatUiLang.parse('root = Card([PieChart(["企业","个人"], [75, 25], "donut", "万元")])'), null)
+  const pieOff = GuncatUiLang.render(GuncatUiLang.parse('root = Card([PieChart(["企业","个人"], [75, 25], "donut")])'), null)
+  const pieElOn = ((pieOn?.props['children'] as unknown[])[0] ?? null) as { props: Record<string, unknown> } | null
+  const pieElOff = ((pieOff?.props['children'] as unknown[])[0] ?? null) as { props: Record<string, unknown> } | null
+  const pieRowsOn = UiPieLegend.rows(['企业', '个人'], [75, 25], '万元')
+  const pieRowsOff = UiPieLegend.rows(['企业', '个人'], [75, 25], '')
+  check(
+    'PieChart 带 unit 时图例/合计显示单位，不传 unit 只显示百分比（兼容旧三参）',
+    pieElOn?.props['unit'] === '万元' && String(pieElOff?.props['unit'] ?? '') === '' &&
+      pieRowsOn[0].inlineValue === '75万元 · 75%' && UiPieLegend.totalCaption('万元') === '合计（万元）' &&
+      pieRowsOff[0].inlineValue === '75%' && pieRowsOff[0].value === '' && UiPieLegend.totalCaption('') === '合计'
+  )
 
   // ===== 结果 =====
   console.log(`\n${'─'.repeat(58)}`)

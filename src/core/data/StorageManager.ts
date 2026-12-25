@@ -259,7 +259,11 @@ export class StorageManager {
           'parsedText': (a['parsedText'] as string) ?? '',
           'type': (a['type'] as string) ?? '',
           'thumbnail': '',
-          'dataUrl': ''
+          'dataUrl': '',
+          // fileId / fileUploadTried 一定要保留: 剥离内联图片后, 后续轮次还能用 Files API
+          // 引用同一份上传, 且重载后旧图片不会再次迁移改写请求前缀。
+          'fileId': (a['fileId'] as string) ?? '',
+          'fileUploadTried': (a['fileUploadTried'] as boolean) ?? false
         });
       }
     }

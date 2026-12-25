@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GuncatUiLang, UiProgram, UiElement } from '@core/common/GuncatUiLang'
 import { GuncatUiState, GuncatUiTrailer } from '@core/common/GuncatUiRuntime'
 import { GuncatUiParts } from '@core/common/GuncatUiParts'
-import { renderNode, type RenderCtx } from './nodes'
+import { GuncatUiSummary } from '@core/common/GuncatUiSummary'
+import { renderNode, SummaryCard, type RenderCtx } from './nodes'
 
 import './guncat-ui.css'
 
@@ -24,6 +25,11 @@ export interface GuncatUiBlockProps {
   onSend(text: string): void
   /** 绑定值变化（用于把状态写回消息） */
   onStateChange?(stateJson: string): void
+  /**
+   * 该条消息是否仍在流式生成（可选）。传入后，兜底「一句话总结」只在生成结束（complete / 截断）后出现，
+   * 避免流式途中用正文临时兜底、模型随后写出 Summary 时又闪换一次；不传时行为对齐上游（完成或截断即兜底）。
+   */
+  streaming?: boolean
 }
 
 /** 外部链接交给主进程用系统浏览器打开（见 main/window.ts 的 setWindowOpenHandler） */
@@ -33,7 +39,13 @@ function openExternal(url: string): void {
   }
 }
 
-export function GuncatUiBlock({ content, interactive, onSend, onStateChange }: GuncatUiBlockProps) {
+export function GuncatUiBlock({
+  content,
+  interactive,
+  onSend,
+  onStateChange,
+  streaming = false
+}: GuncatUiBlockProps) {
   // 拆出纯文本与界面程序片段（GuncatUiParts 是移植过来的纯逻辑，浏览器里可直接跑）
   const parts = useMemo(() => GuncatUiParts.build(content, true), [content])
 
@@ -57,6 +69,7 @@ export function GuncatUiBlock({ content, interactive, onSend, onStateChange }: G
           complete={seg.complete}
           truncated={seg.truncated}
           interactive={interactive}
+          streaming={streaming}
           onSend={onSend}
           onStateChange={onStateChange}
         />
@@ -72,6 +85,7 @@ interface SegmentProps {
   complete: boolean
   truncated: boolean
   interactive: boolean
+  streaming: boolean
   onSend(text: string): void
   onStateChange?(stateJson: string): void
 }
@@ -83,6 +97,7 @@ function GuncatUiSegment({
   complete,
   truncated,
   interactive,
+  streaming,
   onSend,
   onStateChange
 }: SegmentProps) {
@@ -122,6 +137,22 @@ function GuncatUiSegment({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [program, state, tick]
   )
+
+  // 一句话总结的兜底（对齐上游 GuncatUiView.fallbackSummary）：
+  //   1. 正常情况：模型在 root 最后一个位置写了 Summary，树里已有，不再追加（只显示一次）；
+  //   2. 漏写 / 输出被截断：生成结束（complete 或 truncated）且树里没有非空 Summary 时，
+  //      从已有正文（TextContent / Callout）首段或 CardHeader 标题取第一句显示，不编造新内容；
+  //   3. 纯文本回答（没有界面片段）、空界面、没有任何可摘录文字：返回 ''，不强行生成。
+  //   流式生成中（streaming=true）不显示兜底，等最终消息再出现，避免中途闪换。
+  const fallbackSummary = useMemo(() => {
+    if (root === null || streaming) {
+      return ''
+    }
+    if (!complete && !truncated) {
+      return ''
+    }
+    return GuncatUiSummary.fallbackSummary(root)
+  }, [root, complete, truncated, streaming])
 
   const ctx: RenderCtx = useMemo(
     () => ({
@@ -164,6 +195,9 @@ function GuncatUiSegment({
       ) : null}
 
       {renderNode(root, ctx, 'root')}
+
+      {/* 兜底总结放在卡片流末尾（root 之外），与卡片内 Summary 共用 SummaryCard 样式 */}
+      {fallbackSummary !== '' ? <SummaryCard text={fallbackSummary} standalone /> : null}
 
       {program.errors.length > 0 ? (
         <div className="gui__diag">诊断：{program.errors.join('；')}</div>

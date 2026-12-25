@@ -3,6 +3,10 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import './styles.css'
 import 'katex/dist/katex.min.css'
+// 设置「系统」分组、DeepSeek 配置指引、AI生成标识角标与个性化指令逐条开关的样式。
+// 必须在 styles.css 之后导入：其中对 .settings-personal__row / .settings-nav__item 的覆盖
+// 依赖源码顺序压在 styles.css 的旧规则之上（组件内提前 import 会被 styles.css 反超）。
+import './settings-pages.css'
 import { reportStage, describeError } from './bootReport'
 
 // 启动诊断的第一层：脚本级异常。

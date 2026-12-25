@@ -13,12 +13,15 @@ import { OfficeReader } from './OfficeReader';
 import { PdfTextExtractor } from './PdfTextExtractor';
 import { WorkSkillService } from './WorkSkillService';
 import { HarnessTools } from './HarnessTools';
-import { arrayBufferToBase64 } from '../common/Utils';
+import { isHttpUrl } from '../common/Utils';
 import { ImageProbe, ImageProbeResult } from '../common/ImageProbe';
 import { isNativeDecoderAvailable, decodeImageSize } from '@kit.ImageKit';
 import { ToolRegistry } from '../common/ToolRegistry';
 import { Constants } from '../common/Constants';
 import { FileObservation } from '../common/FileObservation';
+import { ProjectInstructionCandidate, ProjectInstructions } from '../common/ProjectInstructions';
+import { AigcMark } from '../common/AigcMark';
+import { WorkArtifactUtil, SELECT_ARTIFACT_TOOL } from '../common/WorkArtifacts';
 import { LocalWebSearch, LocalSearchOutcome, LOCAL_SEARCH_TOOL_DESC_WORK, LOCAL_SEARCH_TOOL_DESC_WORK_FALLBACK,
   LOCAL_SEARCH_QUERY_PROP_DESC, LOCAL_SEARCH_TOOL_NAME, LOCAL_SEARCH_LEGACY_TOOL_NAME,
   isLocalSearchToolName } from './LocalWebSearch';
@@ -32,15 +35,24 @@ export class WorkspaceFileInfo {
   path: string = '';
   isDir: boolean = false;
   size: number = 0;
+  // 修改时间(秒); 文件管理页/列表展示用, 0 表示未知
+  mtime: number = 0;
 }
 
-// 工具执行结果(ok=false 时 output 为错误说明, 会原样送回模型; imageDataUrl 供 view_image 注入视觉消息)
-// meta: 结构化展示数据(JSON), 如 edit 工具的 diff 卡片; 随会话持久化, UI 重放渲染。
+// 工具执行结果(ok=false 时 output 为错误说明, 会原样送回模型; image* 供 view_image 注入视觉消息)
+// meta: 结构化展示数据(JSON), 如 edit 工具的 diff 卡片、select_artifacts 的产物清单; 随会话持久化, UI 重放渲染。
 // timeout/cancelled: 可观测标记(由执行护栏设置), 供审计日志统计超时率/取消率。
 export class ToolExecResult {
   ok: boolean = false;
   output: string = '';
+  // 旧/插件形态: 已编码好的 data URL(保留兼容; 本机 view_image 不再预先生成)
   imageDataUrl: string = '';
+  // 本地图片原始字节 + MIME + 文件名: 请求前由 AgentLoopService 优先上传 Files API, 失败时再编码兜底
+  imageBytes: ArrayBuffer | null = null;
+  imageMime: string = '';
+  imageName: string = '';
+  // 网络图片 URL: 直接交给模型服务端读取, 不下载、不上传
+  imageUrl: string = '';
   meta: string = '';
   timeout: boolean = false;
   cancelled: boolean = false;
@@ -97,6 +109,9 @@ export class WorkFileService {
       Constants.WORK_ASK_TOOL_GUARD_TIMEOUT_MS, 0);
     ToolRegistry.setRuntimeConfig('run_command',
       Constants.WORK_CMD_TOOL_GUARD_TIMEOUT_MS, 0);
+    // run_python: 本机 Python 子进程上限 180s, 护栏留出结果整理余量; 脚本可能有副作用, 不自动重试
+    ToolRegistry.setRuntimeConfig(Constants.WORK_PY_TOOL_NAME,
+      Constants.WORK_PY_TOOL_TIMEOUT_MS, 0);
   }
 
   // 供外部(SubagentService/插件层)确保注册中心已同步
@@ -121,10 +136,16 @@ export class WorkFileService {
     return ['write_file', 'append_file', 'delete_file', 'create_dir', 'move_file',
       'write_docx', 'edit_docx', 'docx_render', 'write_xlsx', 'edit_xlsx', 'write_pptx',
       'edit_ppt', 'write_csv', 'download_file', 'write_svg', 'todo_write', 'record_search',
-      LOCAL_SEARCH_TOOL_NAME, LOCAL_SEARCH_LEGACY_TOOL_NAME, 'transform_file'];
+      LOCAL_SEARCH_TOOL_NAME, LOCAL_SEARCH_LEGACY_TOOL_NAME, 'transform_file',
+      Constants.WORK_PY_TOOL_NAME, 'extract_skill_assets'];
   }
 
   // ===== 路径基础 =====
+
+  // 全部会话默认工作区的根目录(<filesDir>/workspaces)
+  static workspaceBaseDir(context: common.UIAbilityContext): string {
+    return context.filesDir + '/' + Constants.WORKSPACE_ROOT_DIR;
+  }
 
   // 会话工作区根目录
   static workspaceRoot(context: common.UIAbilityContext, convId: string): string {
@@ -134,8 +155,60 @@ export class WorkFileService {
     if (custom !== undefined && custom !== '') {
       return custom;
     }
-    return context.filesDir + '/' + Constants.WORKSPACE_ROOT_DIR + '/' +
+    return WorkFileService.workspaceBaseDir(context) + '/' +
       WorkFileService.sanitizeConvId(convId);
+  }
+
+  // 列出默认工作区根下磁盘上存在的工作区目录名(文件管理页按历史对话索引时用; 只列一层目录, 不遍历文件)。
+  // 自定义工作区(「打开任意目录作为工作区」)不在这个根下, 调用方需按会话元数据经 workspaceRoot 定位。
+  static listWorkspaceDirNames(context: common.UIAbilityContext): string[] {
+    let out: string[] = [];
+    try {
+      let base: string = WorkFileService.workspaceBaseDir(context);
+      if (!fileIo.accessSync(base)) {
+        return out;
+      }
+      let names: string[] = fileIo.listFileSync(base);
+      for (let i: number = 0; i < names.length; i++) {
+        try {
+          if (fileIo.statSync(base + '/' + names[i]).isDirectory()) {
+            out.push(names[i]);
+          }
+        } catch (e) {
+          continue;
+        }
+      }
+      out.sort();
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'listWorkspaceDirNames failed: %{public}s', JSON.stringify(e));
+    }
+    return out;
+  }
+
+  // 工作区根目录下是否有任意条目(文件管理页据此隐藏空工作区; 只看根目录一层, 不递归子目录)
+  static workspaceRootHasEntries(context: common.UIAbilityContext, convId: string): boolean {
+    try {
+      let root: string = WorkFileService.workspaceRoot(context, convId);
+      if (!fileIo.accessSync(root)) {
+        return false;
+      }
+      return fileIo.listFileSync(root).length > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // 工作区目录的修改时间(秒); 不存在返回 0
+  static workspaceRootMtime(context: common.UIAbilityContext, convId: string): number {
+    try {
+      let root: string = WorkFileService.workspaceRoot(context, convId);
+      if (!fileIo.accessSync(root)) {
+        return 0;
+      }
+      return fileIo.statSync(root).mtime;
+    } catch (e) {
+      return 0;
+    }
   }
 
   // ===== 自定义工作区注册表（主进程启动时按会话元数据回填，切换目录时实时更新） =====
@@ -255,16 +328,21 @@ export class WorkFileService {
     // 目录优先、按名称排序, 输出稳定便于模型与用户对照
     let dirs: string[] = [];
     let files: string[] = [];
+    let dirTimes: Map<string, number> = new Map<string, number>();
     for (let i: number = 0; i < names.length; i++) {
       let abs: string = dir + '/' + names[i];
       let isDir: boolean = false;
+      let mtime: number = 0;
       try {
-        isDir = fileIo.statSync(abs).isDirectory();
+        let st: fileIo.Stat = fileIo.statSync(abs);
+        isDir = st.isDirectory();
+        mtime = st.mtime;
       } catch (e) {
         continue;
       }
       if (isDir) {
         dirs.push(names[i]);
+        dirTimes.set(names[i], mtime);
       } else {
         files.push(names[i]);
       }
@@ -277,6 +355,8 @@ export class WorkFileService {
       info.path = WorkFileService.toRelative(root, absDir) + '/';
       info.isDir = true;
       info.size = 0;
+      let dirTime: number | undefined = dirTimes.get(dirs[i]);
+      info.mtime = dirTime !== undefined ? dirTime : 0;
       out.push(info);
       if (out.length >= Constants.WORK_LIST_MAX_ENTRIES) {
         return;
@@ -289,8 +369,11 @@ export class WorkFileService {
       }
       let absFile: string = dir + '/' + files[i];
       let size: number = 0;
+      let mtime: number = 0;
       try {
-        size = fileIo.statSync(absFile).size;
+        let st: fileIo.Stat = fileIo.statSync(absFile);
+        size = st.size;
+        mtime = st.mtime;
       } catch (e) {
         continue;
       }
@@ -298,6 +381,7 @@ export class WorkFileService {
       info.path = WorkFileService.toRelative(root, absFile);
       info.isDir = false;
       info.size = size;
+      info.mtime = mtime;
       out.push(info);
     }
   }
@@ -315,11 +399,14 @@ export class WorkFileService {
       let names: string[] = fileIo.listFileSync(dir);
       let dirs: string[] = [];
       let files: string[] = [];
+      let dirTimes: Map<string, number> = new Map<string, number>();
       for (let i: number = 0; i < names.length; i++) {
         let abs: string = dir + '/' + names[i];
         try {
-          if (fileIo.statSync(abs).isDirectory()) {
+          let st: fileIo.Stat = fileIo.statSync(abs);
+          if (st.isDirectory()) {
             dirs.push(names[i]);
+            dirTimes.set(names[i], st.mtime);
           } else {
             files.push(names[i]);
           }
@@ -334,6 +421,8 @@ export class WorkFileService {
         info.path = WorkFileService.toRelative(root, dir + '/' + dirs[i]) + '/';
         info.isDir = true;
         info.size = 0;
+        let dirTime: number | undefined = dirTimes.get(dirs[i]);
+        info.mtime = dirTime !== undefined ? dirTime : 0;
         result.push(info);
       }
       for (let i: number = 0; i < files.length; i++) {
@@ -342,9 +431,12 @@ export class WorkFileService {
         info.path = WorkFileService.toRelative(root, absFile);
         info.isDir = false;
         try {
-          info.size = fileIo.statSync(absFile).size;
+          let st: fileIo.Stat = fileIo.statSync(absFile);
+          info.size = st.size;
+          info.mtime = st.mtime;
         } catch (e) {
           info.size = 0;
+          info.mtime = 0;
         }
         result.push(info);
       }
@@ -385,6 +477,51 @@ export class WorkFileService {
     return lines.join('\n');
   }
 
+  // 读取工作区根目录优先级最高的有效项目指令文件, 返回已经带来源/安全边界的模型可见块。
+  // 只按上限读取前 96KB, 不把整 MB 的文件整份读入内存; 无文件或全是空文件时返回空串。
+  // 与 WorkspaceInstructionsService(多文件聚合进运行时快照, 12000 字符/256KB)是两条路径:
+  // 本方法对齐上游 8.0 的「单文件优先 + 独立项目指令消息」语义(24000 字符/96KB), 供 AgentLoopService 消费。
+  static loadProjectInstructions(context: common.UIAbilityContext, convId: string): string {
+    let root: string = WorkFileService.workspaceRoot(context, convId);
+    if (!fileIo.accessSync(root)) {
+      return '';
+    }
+    for (let i: number = 0; i < Constants.WORK_INSTRUCTION_FILES.length; i++) {
+      let rel: string = Constants.WORK_INSTRUCTION_FILES[i];
+      let abs: string | null = WorkFileService.resolveSafe(root, rel);
+      if (abs === null || !fileIo.accessSync(abs)) {
+        continue;
+      }
+      let stat: fileIo.Stat;
+      try {
+        stat = fileIo.statSync(abs);
+      } catch (e) {
+        continue;
+      }
+      if (!stat.isFile() || stat.size === 0) {
+        continue;
+      }
+      try {
+        let bytes: Uint8Array = WorkFileService.readBytes(abs,
+          Constants.WORK_INSTRUCTION_MAX_BYTES);
+        if (WorkFileService.looksBinary(bytes)) {
+          continue;
+        }
+        let decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+        let candidate: ProjectInstructionCandidate = new ProjectInstructionCandidate();
+        candidate.path = rel;
+        candidate.content = decoder.decodeToString(bytes, { stream: false });
+        let selected = ProjectInstructions.select([candidate], Constants.WORK_INSTRUCTION_MAX_CHARS);
+        if (selected !== null) {
+          return ProjectInstructions.render(selected);
+        }
+      } catch (e) {
+        continue;
+      }
+    }
+    return '';
+  }
+
   static ensureWorkspace(context: common.UIAbilityContext, convId: string): void {
     // 自定义工作区是用户自己的目录, 缺失时不能由应用凭空创建(那会掩盖「目录已失效」的真实状态);
     // 只有默认沙箱目录才由应用负责随时补齐。
@@ -396,12 +533,12 @@ export class WorkFileService {
 
   // ===== 上传 / 导出 / 清理 =====
 
-  // 把系统选择器选出的文件写入工作区根目录, 返回实际写入的文件名(重名自动追加序号)
+  // 把系统选择器选出的文件写入工作区根目录(或指定的已存在子目录), 返回实际写入的文件名(重名自动追加序号)
   static savePickedFiles(context: common.UIAbilityContext, convId: string,
-    files: PickedFile[]): string[] {
+    files: PickedFile[], parentRel: string = ''): string[] {
     let saved: string[] = [];
     for (let i: number = 0; i < files.length; i++) {
-      let name: string = WorkFileService.savePickedFile(context, convId, files[i]);
+      let name: string = WorkFileService.savePickedFile(context, convId, files[i], parentRel);
       if (name !== '') {
         saved.push(name);
       }
@@ -409,16 +546,25 @@ export class WorkFileService {
     return saved;
   }
 
-  // 把单个文件写入工作区根目录, 返回实际写入的文件名(重名自动追加序号); 失败返回空串。
+  // 把单个文件写入工作区根目录(或指定的已存在子目录), 返回实际写入的文件名(重名自动追加序号); 失败返回空串。
   // 逐文件返回结果是调用方"按来源去重 + 失败留痕"的前提: savePickedFiles 只回一个名字数组,
   // 中途某个文件写失败就会让下标与输入错位, 调用方分不清哪一份没落盘(系统分享场景会静默丢文件)。
-  static savePickedFile(context: common.UIAbilityContext, convId: string, file: PickedFile): string {
+  static savePickedFile(context: common.UIAbilityContext, convId: string, file: PickedFile,
+    parentRel: string = ''): string {
     WorkFileService.ensureWorkspace(context, convId);
     let root: string = WorkFileService.workspaceRoot(context, convId);
     try {
+      let targetDir: string = root;
+      if (parentRel !== '') {
+        let dirAbs: string | null = WorkFileService.resolveSafe(root, parentRel);
+        if (dirAbs === null || !fileIo.accessSync(dirAbs) || !fileIo.statSync(dirAbs).isDirectory()) {
+          return '';
+        }
+        targetDir = dirAbs;
+      }
       let name: string = WorkFileService.sanitizeFileName(file.name);
-      name = WorkFileService.uniqueName(root, name);
-      WorkFileService.writeBytes(root + '/' + name, new Uint8Array(file.buffer));
+      name = WorkFileService.uniqueName(targetDir, name);
+      WorkFileService.writeBytes(targetDir + '/' + name, new Uint8Array(file.buffer));
       return name;
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'savePickedFile failed: %{public}s', JSON.stringify(e));
@@ -444,20 +590,79 @@ export class WorkFileService {
 
   // 打包整个工作区为 zip 字节(STORE 方式, 复用导出模块的 ZipWriter)
   static zipWorkspace(context: common.UIAbilityContext, convId: string): Uint8Array {
-    let root: string = WorkFileService.workspaceRoot(context, convId);
     let items: WorkspaceFileInfo[] = WorkFileService.listWorkspace(context, convId);
+    return WorkFileService.zipWorkspaceEntries(context, convId, items, '工作区为空');
+  }
+
+  // 打包工作区内的某个子目录(文件管理页的文件夹导出用); 子目录名保留在压缩包路径中
+  static zipWorkspacePath(context: common.UIAbilityContext, convId: string, rel: string): Uint8Array {
+    let root: string = WorkFileService.workspaceRoot(context, convId);
+    let clean: string = rel.trim();
+    while (clean.length > 1 && clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    if (clean === '' || clean === '.') {
+      return WorkFileService.zipWorkspace(context, convId);
+    }
+    let abs: string | null = WorkFileService.resolveSafe(root, clean);
+    if (abs === null || abs === root || !fileIo.accessSync(abs) || !fileIo.statSync(abs).isDirectory()) {
+      throw new Error('文件夹不存在或已被删除');
+    }
+    let all: WorkspaceFileInfo[] = WorkFileService.listWorkspace(context, convId);
+    let prefix: string = clean + '/';
+    let subset: WorkspaceFileInfo[] = [];
+    for (let i: number = 0; i < all.length; i++) {
+      let p: string = all[i].path;
+      if (p === prefix || p.startsWith(prefix)) {
+        subset.push(all[i]);
+      }
+    }
+    return WorkFileService.zipWorkspaceEntries(context, convId, subset, '文件夹为空');
+  }
+
+  private static zipWorkspaceEntries(context: common.UIAbilityContext, convId: string,
+    items: WorkspaceFileInfo[], emptyMessage: string): Uint8Array {
+    let root: string = WorkFileService.workspaceRoot(context, convId);
     let hasFile: boolean = false;
+    // 整包导出在内存里同时持有"全部源文件 + zip 输出"。没有上限时, 工作区里
+    // 一个几百 MB 的视频就能直接把应用撑爆。超限时明确拒绝, 而不是闪退。
+    const maxSingleBytes: number = 64 * 1024 * 1024;
+    const maxTotalBytes: number = 128 * 1024 * 1024;
+    let totalBytes: number = 0;
     let entries: ZipEntry[] = [];
-    for (let i = 0; i < items.length; i++) {
+    // 「AI生成标识」默认关闭: 关闭时不改写任何导出副本、不附加说明文件, 与旧行为完全一致。
+    // 打开后只在导出的副本上补标识: 工作区里 .md/.txt/.html/.svg 原文件保持不变,
+    // 根目录说明文件若与已有文件重名则前置下划线避让。
+    let aigcOn: boolean = AigcMark.isEnabled();
+    let produceId: string = aigcOn ? AigcMark.newProduceId() : '';
+    let noticeName: string = aigcOn ? '_' + AigcMark.ZIP_NOTICE_FILE : '';
+    for (let i: number = 0; i < items.length; i++) {
       let item: WorkspaceFileInfo = items[i];
       if (item.isDir) {
         continue;
       }
-      let abs: string = WorkFileService.resolveSafe(root, item.path);
+      if (aigcOn && item.path === noticeName) {
+        noticeName = '_' + noticeName;
+      }
+      if (item.size > maxSingleBytes) {
+        throw new Error('文件过大, 无法打包导出: ' + item.path + ' (' +
+          WorkFileService.formatSize(item.size) + ', 单文件上限 ' +
+          WorkFileService.formatSize(maxSingleBytes) + ')');
+      }
+      totalBytes += item.size;
+      if (totalBytes > maxTotalBytes) {
+        throw new Error('工作区总大小超过打包上限(' +
+          WorkFileService.formatSize(maxTotalBytes) + '), 请先删除或拆分大文件');
+      }
+      let abs: string | null = WorkFileService.resolveSafe(root, item.path);
       if (abs === null) {
         continue;
       }
       let data: Uint8Array = WorkFileService.readBytes(abs);
+      // 开关打开时导出副本里的文本类文件补显式标识; 工作区原文件保持不变。
+      if (aigcOn) {
+        data = WorkFileService.stampExportTextData(item.path, data, produceId);
+      }
       let entry: ZipEntry = new ZipEntry();
       entry.name = item.path;
       entry.data = data;
@@ -465,19 +670,213 @@ export class WorkFileService {
       hasFile = true;
     }
     if (!hasFile) {
-      throw new Error('工作区为空');
+      throw new Error(emptyMessage);
+    }
+    if (aigcOn) {
+      let notice: ZipEntry = new ZipEntry();
+      notice.name = noticeName;
+      let encoder: util.TextEncoder = new util.TextEncoder();
+      notice.data = encoder.encode(AigcMark.zipNotice(produceId, entries.length));
+      entries.push(notice);
     }
     return ZipWriter.create(entries);
   }
 
-  // 系统文档保存面板导出 zip 字节, 返回最终文件名; 用户取消时抛错
-  static async saveZipViaPicker(context: common.UIAbilityContext, bytes: Uint8Array): Promise<string> {
-    let now: Date = new Date();
-    let pad = (n: number): string => {
-      return n < 10 ? '0' + n : '' + n;
+  // 导出副本的显式标识: 仅处理 md/txt/html/svg, 解码失败保持原字节
+  private static stampExportTextData(rel: string, data: Uint8Array, produceId: string): Uint8Array {
+    if (!AigcMark.isEnabled()) {
+      return data;
+    }
+    let lower: string = rel.toLowerCase();
+    if (!lower.endsWith('.md') && !lower.endsWith('.txt') && !lower.endsWith('.svg') &&
+      !lower.endsWith('.html') && !lower.endsWith('.htm')) {
+      return data;
+    }
+    try {
+      let decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+      let text: string = decoder.decodeToString(data, { stream: false });
+      let marked: string = text;
+      if (lower.endsWith('.md')) {
+        marked = AigcMark.stampMarkdown(text);
+      } else if (lower.endsWith('.txt')) {
+        marked = AigcMark.stampPlainText(text);
+      } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+        marked = AigcMark.stampHtml(text);
+      } else {
+        marked = AigcMark.stampSvg(text, produceId);
+      }
+      if (marked !== text) {
+        let encoder: util.TextEncoder = new util.TextEncoder();
+        return encoder.encode(marked);
+      }
+    } catch (e) {
+      // 不是可解码的 UTF-8 文本时保持原字节, 不破坏文件。
+    }
+    return data;
+  }
+
+  // 单文件导出用的字节(电脑版: 主进程 Electron 保存对话框选定路径后调用本方法取内容):
+  // 开关关闭 / 非文本类 / 超 4MB 时原样返回工作区文件字节; 开关打开且是 md/txt/html/svg 时返回带显式标识的副本,
+  // 工作区原文件不动。路径非法、不存在或是目录返回 null。大文件由调用方直接复制原文件更省内存。
+  static exportFileData(context: common.UIAbilityContext, convId: string,
+    rel: string): Uint8Array | null {
+    let root: string = WorkFileService.workspaceRoot(context, convId);
+    let abs: string | null = WorkFileService.resolveSafe(root, rel);
+    if (abs === null || abs === root || !fileIo.accessSync(abs)) {
+      return null;
+    }
+    let stat: fileIo.Stat;
+    try {
+      stat = fileIo.statSync(abs);
+    } catch (e) {
+      return null;
+    }
+    if (stat.isDirectory()) {
+      return null;
+    }
+    let lower: string = rel.toLowerCase();
+    let stampable: boolean = AigcMark.isEnabled() && (lower.endsWith('.md') || lower.endsWith('.txt') ||
+      lower.endsWith('.svg') || lower.endsWith('.html') || lower.endsWith('.htm'));
+    if (stampable && stat.size <= 4 * 1024 * 1024) {
+      let data: Uint8Array = WorkFileService.readBytes(abs);
+      return WorkFileService.stampExportTextData(rel, data, AigcMark.newProduceId());
+    }
+    return WorkFileService.readBytes(abs);
+  }
+
+  // 通过系统保存对话框导出工作区中的单个文件, 返回最终文件名; 用户取消时抛错。
+  // 电脑版 picker.save 返回的是目标文件绝对路径(见 platform/kit/CoreFileKit + main/picker.ts);
+  // 文本类文件只在导出的副本上补显式标识, 工作区原文件保持不变。
+  static async exportFileViaPicker(context: common.UIAbilityContext, convId: string,
+    rel: string): Promise<string> {
+    let root: string = WorkFileService.workspaceRoot(context, convId);
+    let abs: string | null = WorkFileService.resolveSafe(root, rel);
+    if (abs === null || abs === root || !fileIo.accessSync(abs) || fileIo.statSync(abs).isDirectory()) {
+      throw new Error('文件不存在或已被删除');
+    }
+    let baseName: string = rel.substring(rel.lastIndexOf('/') + 1);
+    let dot: number = baseName.lastIndexOf('.');
+    let options: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
+    if (dot > 0) {
+      options.newFileNames = [baseName.substring(0, dot)];
+      options.fileSuffixChoices = [baseName.substring(dot)];
+    } else {
+      options.newFileNames = [baseName];
+    }
+    let viewPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
+    let uris: string[] = await viewPicker.save(options);
+    if (uris.length === 0) {
+      throw new Error('已取消导出');
+    }
+    let target: string = uris[0];
+    // 防呆: 用户把保存位置选成工作区原文件本身时, 绝不能用带标识副本覆盖工作区原文件
+    if (WorkFileService.isSamePath(target, abs)) {
+      throw new Error('不能覆盖工作区中的原文件, 请另选保存位置');
+    }
+    let stat: fileIo.Stat = fileIo.statSync(abs);
+    let lower: string = rel.toLowerCase();
+    let stampable: boolean = AigcMark.isEnabled() && (lower.endsWith('.md') || lower.endsWith('.txt') ||
+      lower.endsWith('.svg') || lower.endsWith('.html') || lower.endsWith('.htm'));
+    if (stampable && stat.size <= 4 * 1024 * 1024) {
+      let data: Uint8Array = WorkFileService.readBytes(abs);
+      data = WorkFileService.stampExportTextData(rel, data, AigcMark.newProduceId());
+      WorkFileService.writeBytes(target, data);
+    } else {
+      // 二进制/大文件不进内存, 直接复制原文件(目标路径已由保存对话框确认)
+      fileIo.copyFileSync(abs, target);
+    }
+    return baseName;
+  }
+
+  // 分享前为文本类文件生成带显式标识的临时副本(cacheDir, 不改工作区原文件), 其他格式原样返回。
+  // 路径非法/文件不存在返回空串; 写临时副本失败时回退原文件, 保证分享仍可用。
+  static makeAigcShareCopy(context: common.UIAbilityContext, convId: string, rel: string): string {
+    if (!AigcMark.isEnabled()) {
+      // 标识开关关闭: 直接分享工作区原文件, 不生成带标识的临时副本。
+      let rootOff: string = WorkFileService.workspaceRoot(context, convId);
+      let absOff: string | null = WorkFileService.resolveSafe(rootOff, rel);
+      if (absOff === null || absOff === rootOff || !fileIo.accessSync(absOff) ||
+        fileIo.statSync(absOff).isDirectory()) {
+        return '';
+      }
+      return absOff;
+    }
+    let root: string = WorkFileService.workspaceRoot(context, convId);
+    let abs: string | null = WorkFileService.resolveSafe(root, rel);
+    if (abs === null || abs === root || !fileIo.accessSync(abs) || fileIo.statSync(abs).isDirectory()) {
+      return '';
+    }
+    let lower: string = rel.toLowerCase();
+    if (!lower.endsWith('.md') && !lower.endsWith('.txt') && !lower.endsWith('.svg') &&
+      !lower.endsWith('.html') && !lower.endsWith('.htm')) {
+      return abs;
+    }
+    try {
+      let stat: fileIo.Stat = fileIo.statSync(abs);
+      if (stat.size > 4 * 1024 * 1024) {
+        return abs;
+      }
+      let buf: ArrayBuffer = WorkFileService.readBytesPublic(abs, 4 * 1024 * 1024);
+      let decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+      let text: string = decoder.decodeToString(new Uint8Array(buf), { stream: false });
+      let marked: string = text;
+      if (lower.endsWith('.md')) {
+        marked = AigcMark.stampMarkdown(text);
+      } else if (lower.endsWith('.txt')) {
+        marked = AigcMark.stampPlainText(text);
+      } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+        marked = AigcMark.stampHtml(text);
+      } else {
+        marked = AigcMark.stampSvg(text, AigcMark.newProduceId());
+      }
+      if (marked === text) {
+        return abs;
+      }
+      let dir: string = context.cacheDir + '/aigc_share';
+      WorkFileService.ensureDir(dir);
+      let name: string = rel.substring(rel.lastIndexOf('/') + 1);
+      let out: string = dir + '/' + AigcMark.newProduceId() + '_' + name;
+      let encoder: util.TextEncoder = new util.TextEncoder();
+      WorkFileService.writeBytes(out, encoder.encode(marked));
+      return out;
+    } catch (e) {
+      return abs;
+    }
+  }
+
+  // 路径比较(导出防呆用): 统一斜杠/折叠重复斜杠/去尾斜杠, 大小写不敏感(Windows/macOS 默认不区分大小写)
+  private static isSamePath(a: string, b: string): boolean {
+    let norm = (p: string): string => {
+      let s: string = p.replace(/\\/g, '/').replace(/\/+/g, '/');
+      while (s.length > 1 && s.endsWith('/')) {
+        s = s.substring(0, s.length - 1);
+      }
+      return s.toLowerCase();
     };
-    let baseName: string = '工作区导出_' + now.getFullYear() + pad(now.getMonth() + 1) +
-      pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+    return norm(a) === norm(b);
+  }
+
+  // 系统文档保存面板导出 zip 字节, 返回最终文件名; 用户取消时抛错。
+  // preferredName 为空时沿用"工作区导出_时间"; 文件夹导出可传文件夹名。
+  static async saveZipViaPicker(context: common.UIAbilityContext, bytes: Uint8Array,
+    preferredName: string = ''): Promise<string> {
+    let baseName: string = '';
+    if (preferredName.trim() !== '') {
+      baseName = WorkFileService.sanitizeFileName(preferredName.trim());
+      if (baseName.toLowerCase().endsWith('.zip')) {
+        baseName = baseName.substring(0, baseName.length - 4);
+      }
+      if (baseName === '') {
+        baseName = '工作区导出';
+      }
+    } else {
+      let now: Date = new Date();
+      let pad = (n: number): string => {
+        return n < 10 ? '0' + n : '' + n;
+      };
+      baseName = '工作区导出_' + now.getFullYear() + pad(now.getMonth() + 1) +
+        pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+    }
     let options: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
     options.newFileNames = [baseName];
     options.fileSuffixChoices = ['.zip'];
@@ -534,6 +933,179 @@ export class WorkFileService {
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'removePath failed: %{public}s', JSON.stringify(e));
       return false;
+    }
+  }
+
+  // ===== 文件管理页使用的工作区入口操作(直接作用于工作区目录, 历史对话共享同一份文件) =====
+  // 以下方法都返回空串表示成功, 非空串是可直接展示给用户的中文错误说明。
+  // 改名/删除只操作路径指向的条目本身(文件或目录), 且父目录必须在工作区内。
+  // 电脑版没有鸿蒙的软链模拟层(IEC_LINK_SUFFIX/__iec_selftest), 因此不需要软链标记搬运与跳过逻辑。
+
+  // 校验文件管理页输入的新名称(重命名/新建文件夹共用)
+  private static validateEntryName(name: string): string {
+    if (name === '' || name === '.' || name === '..') {
+      return '名称不能为空，也不能是 . 或 ..';
+    }
+    if (name.indexOf('/') !== -1 || name.indexOf('\\') !== -1) {
+      return '名称不能包含斜杠';
+    }
+    if (name.indexOf('\0') !== -1) {
+      return '名称包含非法字符';
+    }
+    // 电脑版主目标为 Windows: 禁用字符、保留设备名、结尾点/空格提前给出可读提示, 而不是让底层抛 EPERM/EINVAL
+    if (/[<>:"|?*]/.test(name)) {
+      return '名称不能包含 < > : " | ? * 等字符';
+    }
+    if (name.endsWith('.') || name.endsWith(' ')) {
+      return '名称不能以空格或点结尾';
+    }
+    let stem: string = name.split('.')[0].toUpperCase();
+    if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(stem)) {
+      return '名称不能使用系统保留名(' + stem + ')';
+    }
+    if (name.length > 120) {
+      return '名称过长（最多 120 个字符）';
+    }
+    return '';
+  }
+
+  private static stripTrailingSlash(rel: string): string {
+    let clean: string = rel.trim();
+    while (clean.length > 1 && clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    return clean;
+  }
+
+  // 重命名工作区内的文件或文件夹; newName 只允许单段名称(不含路径分隔符)
+  // 仅大小写不同的改名(Windows/macOS 默认大小写不敏感)按同一条目放行: 父目录列表中不存在目标精确名字才算合法。
+  static renameEntry(context: common.UIAbilityContext, convId: string, rel: string,
+    newName: string): string {
+    try {
+      let cleanRel: string = WorkFileService.stripTrailingSlash(rel);
+      let cleanName: string = newName.trim();
+      if (cleanRel === '' || cleanRel === '.' || cleanRel === './') {
+        return '不能重命名工作区根目录';
+      }
+      let invalid: string = WorkFileService.validateEntryName(cleanName);
+      if (invalid !== '') {
+        return invalid;
+      }
+      let root: string = WorkFileService.workspaceRoot(context, convId);
+      let cut: number = cleanRel.lastIndexOf('/');
+      let oldName: string = cut >= 0 ? cleanRel.substring(cut + 1) : cleanRel;
+      if (oldName === cleanName) {
+        return '';
+      }
+      let newRel: string = cut >= 0 ? cleanRel.substring(0, cut + 1) + cleanName : cleanName;
+      let src: string | null = WorkFileService.resolveSafe(root, cleanRel);
+      let dst: string | null = WorkFileService.resolveSafe(root, newRel);
+      if (src === null || dst === null) {
+        return '名称或路径不合法';
+      }
+      if (src === root || dst === root) {
+        return '不能重命名工作区根目录';
+      }
+      if (!fileIo.accessSync(src)) {
+        return '文件或文件夹不存在';
+      }
+      if (fileIo.accessSync(dst)) {
+        // Windows/macOS 大小写不敏感: 仅改大小写时 dst 会被判为"已存在"。
+        // 只有目标精确名字确实出现在父目录列表里才算真有同名条目; 否则按同一条目改名放行。
+        let parentAbs: string = dst.substring(0, dst.lastIndexOf('/'));
+        let listing: string[] = [];
+        try {
+          listing = fileIo.listFileSync(parentAbs);
+        } catch (e) {
+          listing = [];
+        }
+        let exactDst: boolean = listing.indexOf(cleanName) >= 0;
+        let exactSrc: boolean = listing.indexOf(oldName) >= 0;
+        if (exactDst || !exactSrc) {
+          return '已存在同名文件或文件夹';
+        }
+      }
+      if (fileIo.statSync(src).isDirectory()) {
+        fileIo.moveDirSync(src, dst);
+      } else {
+        fileIo.moveFileSync(src, dst);
+      }
+      // 旧路径的"已读过"登记随改名失效; 新路径需要重新读取后才能被助手编辑
+      FileObservation.forget(src);
+      FileObservation.forgetRoot(src);
+      FileObservation.forget(dst);
+      FileObservation.forgetRoot(dst);
+      return '';
+    } catch (e) {
+      let msg: string = e instanceof Error ? (e as Error).message : String(e);
+      hilog.error(DOMAIN, TAG, 'renameEntry failed: %{public}s', msg);
+      return '重命名失败: ' + msg;
+    }
+  }
+
+  // 删除工作区内的文件或文件夹; 目录递归删除
+  static removeEntry(context: common.UIAbilityContext, convId: string, rel: string): string {
+    try {
+      let cleanRel: string = WorkFileService.stripTrailingSlash(rel);
+      if (cleanRel === '' || cleanRel === '.' || cleanRel === './') {
+        return '不能删除工作区根目录';
+      }
+      let root: string = WorkFileService.workspaceRoot(context, convId);
+      let abs: string | null = WorkFileService.resolveSafe(root, cleanRel);
+      if (abs === null) {
+        return '路径不合法';
+      }
+      if (abs === root) {
+        return '不能删除工作区根目录';
+      }
+      if (!fileIo.accessSync(abs)) {
+        return '文件或文件夹不存在';
+      }
+      WorkFileService.deleteRecursive(abs);
+      FileObservation.forget(abs);
+      FileObservation.forgetRoot(abs);
+      return '';
+    } catch (e) {
+      let msg: string = e instanceof Error ? (e as Error).message : String(e);
+      hilog.error(DOMAIN, TAG, 'removeEntry failed: %{public}s', msg);
+      return '删除失败: ' + msg;
+    }
+  }
+
+  // 在指定目录(空串 = 工作区根目录)下新建文件夹
+  static createFolderEntry(context: common.UIAbilityContext, convId: string,
+    parentRel: string, name: string): string {
+    try {
+      let cleanName: string = name.trim();
+      let invalid: string = WorkFileService.validateEntryName(cleanName);
+      if (invalid !== '') {
+        return invalid;
+      }
+      let root: string = WorkFileService.workspaceRoot(context, convId);
+      let cleanParent: string = WorkFileService.stripTrailingSlash(parentRel);
+      if (cleanParent === '.') {
+        cleanParent = '';
+      }
+      let targetRel: string = cleanParent === '' ? cleanName : cleanParent + '/' + cleanName;
+      let abs: string | null = WorkFileService.resolveSafe(root, targetRel);
+      if (abs === null || abs === root) {
+        return '路径不合法';
+      }
+      if (cleanParent !== '') {
+        let parentAbs: string | null = WorkFileService.resolveSafe(root, cleanParent);
+        if (parentAbs === null || !fileIo.accessSync(parentAbs) || !fileIo.statSync(parentAbs).isDirectory()) {
+          return '当前目录不存在或已被删除';
+        }
+      }
+      if (fileIo.accessSync(abs)) {
+        return '已存在同名文件或文件夹';
+      }
+      WorkFileService.ensureDir(abs);
+      return '';
+    } catch (e) {
+      let msg: string = e instanceof Error ? (e as Error).message : String(e);
+      hilog.error(DOMAIN, TAG, 'createFolderEntry failed: %{public}s', msg);
+      return '新建文件夹失败: ' + msg;
     }
   }
 
@@ -800,11 +1372,15 @@ export class WorkFileService {
     }
     if (name === 'view_image') {
       let rel: string = WorkFileService.strArg(args, 'path', '');
-      return await WorkFileService.toolViewImage(context, convId, rel);
+      let url: string = WorkFileService.strArg(args, 'url', '');
+      return await WorkFileService.toolViewImage(context, convId, rel, url);
     }
     if (name === 'todo_write') {
       // 直接传原始参数 JSON: todos 可能是数组或内嵌 JSON 字符串, strArg 无法取数组
       return WorkFileService.toolTodoWrite(context, convId, argsJson);
+    }
+    if (name === SELECT_ARTIFACT_TOOL) {
+      return WorkFileService.toolSelectArtifacts(context, convId, argsJson);
     }
     if (name === 'record_search') {
       let query: string = WorkFileService.strArg(args, 'query', '');
@@ -829,24 +1405,23 @@ export class WorkFileService {
       if (loaded.startsWith('ERROR:')) {
         return WorkFileService.fail(loaded.substring(6).trim());
       }
-      // 技能正文里到处写着"用 `search_web` 联网核查"(那是旧工具名), 直接照做会让模型一路
-      // 走本机兜底搜索。这里在正文前面统一贴一条口径修正, 一处覆盖所有技能文档 ——
-      // 不然要改二十多处技能散文, 而且以后导入新技能又会带进旧写法。
-      return WorkFileService.ok(WorkFileService.LOAD_SKILL_SEARCH_NOTE + loaded);
+      return WorkFileService.ok(loaded);
+    }
+    if (name === 'extract_skill_assets') {
+      let skillName: string = WorkFileService.strArg(args, 'name', '');
+      if (skillName === '') {
+        return WorkFileService.fail('缺少参数 name(技能 id, 见 list_skills)');
+      }
+      let extracted: string = await WorkSkillService.extract(context, skillName, root);
+      if (extracted.startsWith('ERROR:')) {
+        return WorkFileService.fail(extracted.substring(6).trim());
+      }
+      return WorkFileService.ok(extracted);
     }
     // Guncat Work 6.1 新增工具(glob/grep/edit/str_replace_editor/web_fetch/
     // ask_user_question/schedule_*/goal_*/subagent/session_search)由 HarnessTools 兜底
     return await HarnessTools.dispatch(context, convId, name, args, root, abortSignal);
   }
-
-  // 加载技能正文时统一前置的"联网口径修正"。
-  // 技能散文是导入的外部内容, 里面普遍写着旧工具名 `search_web` 并让模型"用它核查"。
-  // 与其改二十多处散文(而且下次导入又会带进来), 不如在投喂给模型时补一条统一口径。
-  private static readonly LOAD_SKILL_SEARCH_NOTE: string =
-    '> 联网口径（本项目统一约定，优先于下文任何写法）：技能里提到的 `search_web` 即本项目的' +
-    '本机兜底搜索工具 `local_web_search`。需要联网核查时**优先使用服务端联网搜索**（服务商的 ' +
-    'web_search，在本次请求内直接执行）；只有服务端搜索不可用/报错/无结果，或用户明确要求本机搜索时，' +
-    '才调用 `local_web_search`。同一问题不要两种搜索各查一遍。用服务端搜索查到东西后用 record_search 登记。\n\n';
 
   // record_search: 把服务端联网搜索的结论落盘为 .searches.md, 留下可追溯记录
   // (服务端搜索不产生本地工具调用, 对话历史里查不到; 该文件不参与上下文压缩, 永远可查)
@@ -904,17 +1479,36 @@ export class WorkFileService {
     return d.getFullYear().toString() + '-' + month + '-' + day + ' ' + h + ':' + m + ':' + s;
   }
 
-  // view_image: 读取工作区图片并编码为 dataUrl(由循环注入下一条多模态消息)
+  // view_image: 读取工作区图片的原始字节(Files API 优先上传由 AgentLoopService 负责, 这里不再提前 base64),
+  // 或把公网 http(s) 图片 URL 直接透传给模型服务端读取(不下载、不上传)。
   //
-  // 这里刻意不再“扩展名对了就宣布成功”：
+  // 本地图片这里刻意不再“扩展名对了就宣布成功”：
   //   1. 先按字节内容探测真实格式/尺寸（ImageProbe，纯 TS，无头环境也能跑）；
   //   2. 能拿到 Electron 解码器时，PNG/JPEG 再真正解码一次，0×0 / 解码异常一律报错；
-  //   3. 只有三步都通过才返回 imageDataUrl —— 成功文案从此代表“真图已就绪”。
+  //   3. 只有三步都通过才返回 imageBytes/imageMime/imageName —— 成功文案从此代表“真图已就绪”。
   // 否则一个纯文本改名为 .png 也会“成功”，模型拿不到像素却以为看到了图（静默失败）。
   private static async toolViewImage(context: common.UIAbilityContext, convId: string,
-    rel: string): Promise<ToolExecResult> {
+    rel: string, url: string = ''): Promise<ToolExecResult> {
+    let remote: string = url.trim();
+    if (remote !== '') {
+      if (rel !== '') {
+        return WorkFileService.fail('path 与 url 只能传一个: 本地图片用 path, 网络图片用 url');
+      }
+      if (!isHttpUrl(remote)) {
+        return WorkFileService.fail('url 仅支持 http:// 或 https:// 开头的网络图片地址: ' + remote);
+      }
+      if (remote.length > Constants.WORK_VIEW_IMAGE_URL_MAX_CHARS) {
+        return WorkFileService.fail('图片 URL 过长(最多 ' + Constants.WORK_VIEW_IMAGE_URL_MAX_CHARS.toString() +
+          ' 字符): 请改用本地下载后传 path');
+      }
+      let remoteResult: ToolExecResult = new ToolExecResult();
+      remoteResult.ok = true;
+      remoteResult.output = '网络图片 URL 已加入下一条多模态消息, 由模型服务端直接读取, 无需下载到工作区。';
+      remoteResult.imageUrl = remote;
+      return remoteResult;
+    }
     if (rel === '') {
-      return WorkFileService.fail('缺少参数 path');
+      return WorkFileService.fail('缺少参数 path 或 url');
     }
     let root: string = WorkFileService.workspaceRoot(context, convId);
     let abs: string | null = WorkFileService.resolveSafe(root, rel);
@@ -965,12 +1559,18 @@ export class WorkFileService {
     }
     // 实际格式以字节内容为准，不信任扩展名（见上面的 ImageProbe）
     let mime: string = probe.mime;
+    let slash: number = rel.lastIndexOf('/');
+    let name: string = slash >= 0 ? rel.substring(slash + 1) : rel;
     let r: ToolExecResult = new ToolExecResult();
     r.ok = true;
     r.output = '图片已加载: ' + rel + ' (' + width.toString() + '×' + height.toString() +
       ', ' + mime + ', ' + WorkFileService.formatSize(stat.size) +
       ')。图像内容会作为下一条多模态消息送达，请直接分析图中元素。';
-    r.imageDataUrl = 'data:' + mime + ';base64,' + arrayBufferToBase64(buffer);
+    // 不再提前生成 data URL: AgentLoopService 先拿原始字节上传 Files API, 失败/非 DeepSeek 端点
+    // 才在请求准备阶段编码兜底; imageDataUrl 字段保留给插件工具与旧调用方兼容。
+    r.imageBytes = buffer;
+    r.imageMime = mime;
+    r.imageName = name === '' ? 'image' : name;
     return r;
   }
 
@@ -1073,6 +1673,57 @@ export class WorkFileService {
       return WorkFileService.fail('任务清单保存失败: ' + msg);
     }
     return WorkFileService.ok('任务清单已更新(' + records.length.toString() + ' 项):\n' + lines.join('\n'));
+  }
+
+  // select_artifacts: 校验模型选定的产物清单(必须是工作区真实存在的文件),
+  // 把规范化结果写入 meta 供产物卡片读取; 不改动工作区任何文件。
+  // 整体替换清单: 空数组表示本次没有需要展示的产物; 续做旧任务时由模型把仍需展示的往次产物一并列出。
+  private static toolSelectArtifacts(context: common.UIAbilityContext, convId: string,
+    argsJson: string): ToolExecResult {
+    let paths: string[] | null = WorkArtifactUtil.parseSelectionArgs(argsJson);
+    if (paths === null) {
+      return WorkFileService.fail(
+        '缺少 paths 参数(JSON 字符串数组, 如 ["报告.docx","数据.xlsx"]; 没有产物传 [])');
+    }
+    if (paths.length > 50) {
+      return WorkFileService.fail('产物卡片最多列出 50 个文件, 请只保留最终交付物');
+    }
+    let root: string = WorkFileService.workspaceRoot(context, convId);
+    WorkFileService.ensureDir(root);
+    let valid: string[] = [];
+    let missing: string[] = [];
+    for (let i: number = 0; i < paths.length; i++) {
+      let rel: string = paths[i];
+      let abs: string | null = WorkFileService.resolveSafe(root, rel);
+      let isFile: boolean = false;
+      if (abs !== null && abs !== root) {
+        try {
+          isFile = fileIo.accessSync(abs) && !fileIo.statSync(abs).isDirectory();
+        } catch (e) {
+          isFile = false;
+        }
+      }
+      if (!isFile) {
+        missing.push(rel);
+        continue;
+      }
+      if (valid.indexOf(rel) < 0) {
+        valid.push(rel);
+      }
+    }
+    if (missing.length > 0) {
+      return WorkFileService.fail('以下路径不存在或不是文件: ' + missing.join('、') +
+        '。请先用 list_files 或 glob 确认最终产物路径; 只列最终交付给用户的文件。');
+    }
+    let result: ToolExecResult = WorkFileService.ok('');
+    if (valid.length === 0) {
+      result = WorkFileService.ok('产物卡片清单已清空: 本次没有需要在产物卡片展示的文件。');
+    } else {
+      result = WorkFileService.ok('产物卡片已选定 ' + valid.length.toString() + ' 个文件: ' +
+        valid.join('、') + '。最终总结请按这些文件说明交付物。');
+    }
+    result.meta = JSON.stringify({ 'artifacts': valid });
+    return result;
   }
 
   // 读取当前任务清单(注入系统提示; 无清单返回空串)
@@ -1630,7 +2281,7 @@ export class WorkFileService {
         'bom', WorkFileService.strProp('可选: 是否写 UTF-8 BOM, 默认 true; 供程序严格读取时可传 false')),
       ['path', 'table']));
     defs.push(WorkFileService.makeTool('download_file',
-      '把 http(s) 链接的文件下载到工作区(单文件 ≤20MB, 自动创建父目录)。联网搜索或资料中发现可用的图片/素材/数据文件时, 用它把原件拿到本地再用——write_pptx/write_docx 只能引用工作区里真实存在的图片, 不要编造路径。path 省略时按 URL 文件名自动命名(重名自动加序号)。返回会报告实际类型与大小; 若下载到的是网页(text/html)说明直链失效, 换链接重试。',
+      '把 http(s) 链接的文件下载到工作区(单文件 ≤20MB, 自动创建父目录)。联网搜索或资料中发现可用的图片/素材/数据文件时, 用它把原件拿到本地再用——write_pptx/write_docx 只能引用工作区里真实存在的图片, 不要编造路径。下载素材只用国内可正常访问的来源, 不要从 Google、Wikipedia(维基百科)等国外平台下载。path 省略时按 URL 文件名自动命名(重名自动加序号)。返回会报告实际类型与大小; 若下载到的是网页(text/html)说明直链失效, 换链接重试(优先换国内来源)。',
       WorkFileService.props2(
         'url', WorkFileService.strProp('要下载的 http(s) 链接'),
         'path', WorkFileService.strProp('可选: 保存的相对路径(含文件名, 如 assets/logo.png); 省略按 URL 命名')),
@@ -1643,7 +2294,7 @@ export class WorkFileService {
         'width', WorkFileService.strProp('可选: 预览 PNG 的宽度(px), 默认 512, 高度按 viewBox 比例自动计算')),
       ['path', 'svg']));
     defs.push(WorkFileService.makeTool('write_docx',
-      '把结构化 Doc JSON 或 Markdown 生成 Word 文档(.docx)写入工作区。正式文档用 doc(Doc JSON 结构化源: 封面/目录/分级标题/正文/列表/表格/图片/引用/代码块, 图片 src 支持工作区相对路径, 排版规范)或 doc_file(工作区中 Doc JSON 文件路径, 长文档先 write_file/append_file 分块写好再导出); 简单内容可直接传 markdown(与旧版一致, 图片同样支持工作区路径)。title 可选文档标题, style 可选样式预设 default/academic/minimal。做正式 Word 文档前必须先 load_skill("docx") 全量加载；新建前 ask_user_question 前置提问；交付前写 docx_qa_report.md。',
+      '【旧版基础工具，仅用于快速草稿或旧 Doc JSON 兼容】把结构化 Doc JSON 或 Markdown 生成简单 Word 文档(.docx)。正式/高质量交付不要用它：先 load_skill("docx")，再用 run_python 或 run_command 写构建脚本，调用随包 guncat_office.docx 的 Doc 生成（主题排版/封面/目录域/页眉页脚/统计卡/三线表/图表/预览/QA），交付前 select_artifacts 登记产物。本工具支持 doc/doc_file/markdown 三选一（简单正文、列表、表格、图片、公式），title 可选，style=default/academic/minimal。',
       WorkFileService.props6(
         'path', WorkFileService.strProp('目标文件相对路径(建议以 .docx 结尾)'),
         'doc', WorkFileService.strProp('可选: Doc JSON 结构化源(与 doc_file/markdown 三选一)'),
@@ -1653,12 +2304,12 @@ export class WorkFileService {
         'style', WorkFileService.strProp('可选: 样式预设 default/academic/minimal')),
       ['path']));
     defs.push(WorkFileService.makeTool('read_docx',
-      '读回 Word 文档的 Doc JSON 源。本应用生成的 .docx 无损还原(含内嵌源); 外来 docx 为近似导入(标题/正文/列表/表格还原, 图片抽取到 docx_images/<文件名>/ 供查看与再次引用, 版式细节不保留)。编辑或仿制 Word 文档前先读它。',
+      '【旧版工具】读回旧版 write_docx 生成的 Doc JSON 源(无损)；guncat_office.docx 生成的文档请直接修改构建脚本重跑，或 read_file 查看脚本。外来 docx 为近似导入(标题/正文/列表/表格还原)。',
       WorkFileService.props1(
         'path', WorkFileService.strProp('要读取的 .docx 文件相对路径')),
       ['path']));
     defs.push(WorkFileService.makeTool('edit_docx',
-      '对已有 .docx 应用结构化操作后保存(外来 docx 会先自动备份原文件为 *_原版备份.docx)。ops 为 JSON 数组: set_title{title}/set_subtitle/set_author/set_style{style}/set_cover{cover}/set_toc{toc}/add_block{index?,block}/delete_block{index}/update_block{index,block 部分字段}/move_block{from,to}/replace_text{find,replace}；index 从 1 起。改单块用 update_block, 全局改词用 replace_text, 换样式用 set_style。',
+      '【旧版工具】仅对旧版 write_docx/Doc JSON 文档应用结构化操作(外来 docx 先自动备份)。guncat_office.docx 产物不支持此编辑器(会丢版式)，请改构建脚本重跑。ops 为 JSON 数组: set_title/set_subtitle/set_author/set_style/set_cover/update_block 等。',
       WorkFileService.props2(
         'path', WorkFileService.strProp('要编辑的 .docx 文件相对路径'),
         'ops', WorkFileService.strProp('操作 JSON 数组, 如 [{"op":"update_block","index":2,"block":{"text":"新标题"}}]')),
@@ -1672,7 +2323,7 @@ export class WorkFileService {
         'width', WorkFileService.strProp('渲染宽度(px), 默认 1400, 范围 600~2400')),
       ['path']));
     defs.push(WorkFileService.makeTool('write_xlsx',
-      '把结构化 Workbook JSON 或表格文本生成 Excel 文件(.xlsx)写入工作区。正式表格用 workbook(Workbook JSON 结构化源: 多工作表/表头加粗/公式(单元格值以 = 开头, 如 "=SUM(B2:B9)")/数字格式(formats 列格式: money/int/percent/year/date/number/text)/列宽(colWidths)/冻结窗格(freeze))或 workbook_file(工作区中 Workbook JSON 文件路径, 长表先 write_file/append_file 分块写好再导出); 简单表格直接传 table(Markdown 表格/CSV/TSV, 首行作表头)。name 可选工作簿名, style 可选样式预设 default/academic/minimal。做正式 Excel 前必须先 load_skill("xlsx") 全量加载；新建前 ask_user_question 前置提问；交付前写 xlsx_qa_report.md。',
+      '【旧版基础工具，仅用于快速草稿或旧 Workbook JSON 兼容】把结构化 Workbook JSON 或表格文本生成简单 Excel 工作簿(.xlsx)。正式/高质量交付不要用它：先 load_skill("xlsx")，再用 run_python 或 run_command 写构建脚本，调用随包 guncat_office.xlsx 的 Workbook/Sheet 生成（KPI 看板/主题化表格/原生图表/条件格式/数据验证/财务模型/公式缓存/预览/QA），交付前 select_artifacts 登记产物。本工具支持 workbook/workbook_file/table 三选一，name、style=default/academic/minimal。',
       WorkFileService.props6(
         'path', WorkFileService.strProp('目标文件相对路径(建议以 .xlsx 结尾)'),
         'workbook', WorkFileService.strProp('可选: Workbook JSON 结构化源(与 workbook_file/table 三选一)'),
@@ -1682,19 +2333,19 @@ export class WorkFileService {
         'style', WorkFileService.strProp('可选: 样式预设 default/academic/minimal')),
       ['path']));
     defs.push(WorkFileService.makeTool('read_xlsx',
-      '读回 Excel 工作簿的 Workbook JSON 源。本应用生成的 .xlsx 无损还原(含内嵌源); 外来 xlsx 为近似导入(各工作表数值/文本/公式还原, 样式/合并等细节不保留)。编辑或仿制 Excel 文件前先读它。',
+      '【旧版工具】读回旧版 write_xlsx 生成的 Workbook JSON 源(无损)；guncat_office.xlsx 生成的文档请直接修改构建脚本重跑，或 read_file 查看脚本。外来 xlsx 为近似导入。',
       WorkFileService.props1(
         'path', WorkFileService.strProp('要读取的 .xlsx 文件相对路径')),
       ['path']));
     defs.push(WorkFileService.makeTool('edit_xlsx',
-      '对已有 .xlsx 应用结构化操作后保存(外来 xlsx 会先自动备份原文件为 *_原版备份.xlsx)。ops 为 JSON 数组: set_name{name}/set_style{style}/set_sheet_name{sheet,name}/add_sheet{sheet,index?}/delete_sheet{sheet}/move_sheet{sheet,to}/add_row{sheet,row,index?}/delete_row{sheet,index}/update_row{sheet,index,row}/set_cell{sheet,row,col,value}/set_header{sheet,col,value}/replace_text{find,replace}；sheet 用工作表名, row/index 按数据行从 1 起算(不含表头, 与 read_xlsx 的 rows 一一对应), col 从 1 起(1=A)；改表头单元格用 set_header。改单元格用 set_cell, 加行用 add_row, 全局改词用 replace_text。',
+      '【旧版工具】仅对旧版 write_xlsx/Workbook JSON 文档应用结构化操作(外来 xlsx 先自动备份)。guncat_office.xlsx 产物不支持此编辑器(会丢样式/图表)，请改构建脚本重跑。ops 为 JSON 数组。',
       WorkFileService.props2(
         'path', WorkFileService.strProp('要编辑的 .xlsx 文件相对路径'),
         'ops', WorkFileService.strProp('操作 JSON 数组, 如 [{"op":"set_cell","sheet":"收入","row":2,"col":2,"value":999}]')),
       ['path', 'ops']));
     let tfProps: Record<string, Object> = {};
     tfProps['input'] = WorkFileService.strProp('要转换的工作区数据文件相对路径(csv/tsv/markdown 表格/json/jsonl/纯文本行)');
-    tfProps['steps'] = WorkFileService.strProp('转换步骤 JSON 数组, 如 [{"op":"filter","expr":"col(\'年龄\') >= 18"},{"op":"derive","name":"全名","expr":"trim(col(\'姓\')) + \' \' + col(\'名\')}"]; 完整语法先 load_skill("data")');
+    tfProps['steps'] = WorkFileService.strProp('转换步骤 JSON 数组, 如 [{"op":"filter","expr":"col(\'年龄\') >= 18"},{"op":"derive","name":"全名","expr":"trim(col(\'姓\')) + \' \' + col(\'名\')}"]; 旧版兼容工具；新数据任务请改用 run_python（pandas/csv/openpyxl）或 data-analysis 技能');
     tfProps['output'] = WorkFileService.strProp('可选: 结果写盘路径(.csv/.tsv/.json/.md/.xlsx/.txt); 省略则只预览前 3 行, 确认后再带 output 写盘');
     tfProps['format'] = WorkFileService.strProp('可选: 输入格式 csv/tsv/md/json/jsonl/lines, 留空按内容自动识别');
     tfProps['json_path'] = WorkFileService.strProp('可选: JSON 输入时定位数组的点分路径, 如 data.items(数组下标用 0 起数字段)');
@@ -1703,21 +2354,24 @@ export class WorkFileService {
     tfProps['bom'] = WorkFileService.strProp('可选: csv 输出是否带 UTF-8 BOM, 默认 true');
     tfProps['preview'] = WorkFileService.strProp('可选: true 时即使给了 output 也只预览不写盘');
     defs.push(WorkFileService.makeTool('transform_file',
-      '对工作区文本数据文件执行本地转换管道(数据不经过模型上下文, 是处理大文件与非标格式的专用工具): 过滤/派生列/重算列/正则提取/拆列/去重/排序/替换/数值化, 以及 CSV↔TSV↔JSON↔Markdown表格↔XLSX 互转。流程: 先省略 output 预览前 3 行 → 修改 steps → 带 output 写盘 → read_file 抽查。全部操作与表达式语法见 load_skill("data")。限制: 输入 ≤2MB 文本、≤10 万行、steps ≤30 步。小表格直接 write_file/write_csv 更快, 不要滥用。',
+      '【旧版兼容】对工作区文本数据文件执行受限本地转换管道（不进入模型上下文）：过滤/派生列/重算列/正则提取/拆列/去重/排序/替换/数值化，以及 CSV↔TSV↔JSON↔Markdown 表格↔XLSX 互转。新任务统一用 run_python（pandas/csv/openpyxl）或 data-analysis 技能；仅旧会话/简单格式互转时使用。流程: 先省略 output 预览前 3 行 → 修改 steps → 带 output 写盘 → read_file 抽查。限制: 输入 ≤2MB 文本、≤10 万行、steps ≤30 步。小表格直接 write_file/write_csv 更快, 不要滥用。',
       tfProps, ['input', 'steps']));
     defs.push(WorkFileService.makeTool('write_pptx',
-      '生成/重建 PowerPoint 演示文稿(.pptx, 16:9), 三种输入二选一: (1) deck: Deck JSON 结构化源, 支持 cover/toc/section/content/two-col/image-text/image/image-full/table/chart/quote/end/custom 13 种版式、主题、图表、表格、图片、演讲备注、背景装饰——正式 PPT 用它, 完整语法先 load_skill("ppt") 全量加载; (2) deck_file: 工作区中 Deck JSON 文件的路径(长 deck 先 write_file/append_file 分块写好再导出, 改内容后可重复导出); (3) outline: 简易大纲("# 页标题"开新页, "## 标题"开分节页, "- 要点"一级要点, 缩进"- 要点"二级要点)。theme 可选主题预设, title 为演示文稿标题。新建 PPT 前按 ppt 技能要求 ask_user_question 前置提问; 默认 20 页以上; 每页需装饰性 SVG。',
-      WorkFileService.props3(
+      '【旧版基础工具，仅用于快速大纲草稿或旧 Deck JSON 兼容】生成/重建简单 PowerPoint(.pptx, 16:9)。正式/高质量交付不要用它：先 load_skill("ppt")，再用 run_python 或 run_command 写构建脚本，调用随包 guncat_office.ppt 的 Deck/Slide 生成（自由构图/主题/矢量图表/图标/动效/Morph/自动播放/动态 GIF/预览/QA），交付前 select_artifacts 登记产物。本工具输入三选一：deck（旧版 Deck JSON，13 版式/8 主题）、deck_file（工作区 Deck JSON 路径）、outline（简易大纲）。theme 可选旧版预设，title 可选。',
+      WorkFileService.props6(
         'path', WorkFileService.strProp('目标文件相对路径(以 .pptx 结尾)'),
-        'deck', WorkFileService.strProp('Deck JSON 字符串(结构化源, 与 deck_file/outline 三选一)'),
-        'deck_file', WorkFileService.strProp('工作区中 Deck JSON 文件路径(与 deck/outline 三选一)')),
+        'deck', WorkFileService.strProp('Deck JSON 字符串(旧版结构化源，与 deck_file/outline 三选一)'),
+        'deck_file', WorkFileService.strProp('工作区中 Deck JSON 文件路径(与 deck/outline 三选一)'),
+        'outline', WorkFileService.strProp('可选: 简易大纲("# 页标题"开新页、"## 分节页"、"- 要点")'),
+        'theme', WorkFileService.strProp('可选: 旧版主题预设 brand-blue/midnight/forest/sunset/violet/graphite/ivory/crimson'),
+        'title', WorkFileService.strProp('可选: 演示文稿标题')),
       ['path']));
     defs.push(WorkFileService.makeTool('read_ppt',
-      '读回演示文稿的 Deck JSON 源。本应用生成的 .pptx 无损还原; 外来 pptx 为近似导入(文本/表格/版面保留, 图片与图表数据不保留)。编辑或仿制前先读它。',
+      '【旧版工具】读回旧版 write_pptx 生成的 Deck JSON 源(无损)；guncat_office.ppt 生成的演示文稿请直接修改构建脚本重跑，或 read_file 查看脚本；需要检查动画/形状用 guncat_office.ppt_motion.validate_motion。外来 pptx 为近似导入(文本/表格/版面保留，图片与图表数据不保留)。',
       WorkFileService.props1('path', WorkFileService.strProp('要读取的 .pptx 相对路径')),
       ['path']));
     defs.push(WorkFileService.makeTool('edit_ppt',
-      '对工作区已有的 .pptx 应用结构化操作后保存(外来 pptx 会先自动备份原文件)。ops 为 JSON 数组, 支持: add_slide{slide,插入位置 index?}/delete_slide{index}/move_slide{from,to}/update_slide{index, slide 部分字段}/replace_text{find,replace}/set_theme{theme}/set_title{title}/set_notes{index,notes}; index 从 1 起。改单页内容用 update_slide, 全局改词用 replace_text。',
+      '【旧版工具】仅对旧版 Deck JSON 演示文稿应用结构化操作(外来 pptx 先备份)。guncat_office.ppt 产物不支持此编辑器(会丢动画/版式)，请改构建脚本重跑。ops 为 JSON 数组: add_slide/delete_slide/move_slide/update_slide/replace_text/set_theme 等。',
       WorkFileService.props2(
         'path', WorkFileService.strProp('要编辑的 .pptx 相对路径'),
         'ops', WorkFileService.strProp('操作 JSON 数组, 如 [{"op":"update_slide","index":2,"slide":{"title":"新标题"}}]')),
@@ -1743,13 +2397,26 @@ export class WorkFileService {
         'page_count', WorkFileService.strProp('本次渲染页数, 默认 10, 最大 50')),
       ['path']));
     defs.push(WorkFileService.makeTool('view_image',
-      '查看工作区中的图片, 图片会作为多模态消息发送给你的视觉能力。调用前明确你要从图中提取什么(全部文字/表格数据/布局/图表含义), 并说明输出格式。文件不存在、扩展名不符或内容不是有效图片都会返回 ERROR(不会静默成功)。',
-      WorkFileService.props1('path', WorkFileService.strProp('图片文件相对路径(png/jpg/jpeg/webp/gif/bmp)')),
-      ['path']));
+      '查看工作区中的图片或网络图片, 图片会作为多模态消息发送给你的视觉能力。本地图片传 path; 公网图片可直接传 url(http/https, 不超过 ' + Constants.WORK_VIEW_IMAGE_URL_MAX_CHARS.toString() + ' 字符), 由模型服务端直接读取, 无需先下载到工作区。调用前明确你要从图中提取什么(全部文字/表格数据/布局/图表含义), 并说明输出格式。' +
+      '一次调用只给一张图; 需要看多张就把多个 view_image 分别调用(不要指望一次看齐), 每张图的说明写清你要看什么。' +
+      '本地图片上限 8MB, 超过会报错并提示先压缩(不会静默成功); 文件不存在、扩展名不符或内容不是有效图片都会返回 ERROR。',
+      WorkFileService.props2('path', WorkFileService.strProp('本地图片文件相对路径(png/jpg/jpeg/webp/gif/bmp), 与 url 二选一'),
+        'url', WorkFileService.strProp('网络图片 http/https 地址(最多 ' + Constants.WORK_VIEW_IMAGE_URL_MAX_CHARS.toString() + ' 字符), 与 path 二选一; 服务端直接读取, 不下载')),
+      []));
     defs.push(WorkFileService.makeTool('todo_write',
       '创建/更新当前任务的任务清单。复杂任务开始时先建立清单, 每完成一项立即更新状态; 简单任务(1-2步)不必建清单。todos 为 JSON 数组, status 取 pending/in_progress/completed。',
       WorkFileService.props1('todos', WorkFileService.strProp('任务清单 JSON 数组, 如 [{"content":"解析数据","status":"in_progress"},{"content":"生成报告","status":"pending"}]')),
       ['todos']));
+    defs.push(WorkFileService.makeTool(SELECT_ARTIFACT_TOOL,
+      '选定对话末尾「产物」卡片要展示的文件。**每次任务在输出最终总结前必须调用一次**(放在最后一个工具步骤): 根据工作区中真实存在的文件, 自己判断哪些是最终交付物, 按展示顺序传入 paths。只列用户最终要的成品, 不列草稿、临时文件、中间 JSON/脚本、自检报告、下载素材、子代理过程文件或被替代的旧版本; 整体替换卡片清单(续做旧任务时, 仍需展示的往次产物请一并列出), 没有产物时传 []。列出的路径必须真实存在且是文件。',
+      // 电脑版容错: 上游 schema 声明为 string(模型须传 JSON 字符串数组), 但 parseSelectionArgs 同时支持实际数组。
+      // 这里声明为 array:string, ToolSchemaValidator 对 array 型不做拒绝 —— 模型传数组或 JSON 字符串数组都能通过并正确解析。
+      WorkFileService.props1('paths', {
+        'type': 'array',
+        'items': { 'type': 'string' },
+        'description': '产物卡片要展示的文件相对路径数组, 如 ["报告.docx","数据.xlsx"]; 没有产物传 []'
+      }),
+      ['paths']));
     defs.push(WorkFileService.makeTool(LOCAL_SEARCH_TOOL_NAME,
       webSearchEnabled ? LOCAL_SEARCH_TOOL_DESC_WORK_FALLBACK : LOCAL_SEARCH_TOOL_DESC_WORK,
       WorkFileService.props1('query', WorkFileService.strProp(LOCAL_SEARCH_QUERY_PROP_DESC)),
@@ -1762,14 +2429,19 @@ export class WorkFileService {
         'sources', WorkFileService.strProp('主要来源 URL, 多个用换行分隔, 可省略')),
       ['query', 'summary']));
     defs.push(WorkFileService.makeTool('list_skills',
-      '列出当前可用的技能(领域操作指南)。任务开始前无法确定是否命中技能时, 先调用本工具检查; 命中即 load_skill, 不要直接自行处理。',
+      '列出当前可用的技能目录（按领域分组，含触发语义与资源数量）。不确定任务是否有专门工作流时先查看；命中时再用 load_skill 读正文，不必为了形式加载无关技能。',
       WorkFileService.props0(),
       []));
     defs.push(WorkFileService.makeTool('load_skill',
-      '加载技能文档全文。命中技能触发条件时, 第一步必须调用本工具, 未加载前不得开始处理。name 为技能 id(见 list_skills); file 可选, 传技能的参考文件名(如 reference/deck-dsl.md)加载深入资料, 省略时返回技能正文 SKILL.md(ppt/docx/xlsx 技能为全量 bundle: SKILL.md + 全部 reference, 必须一次加载完)。',
+      '加载技能正文或指定资源（渐进披露）。name 为技能 id（见 list_skills）；省略 file 返回 SKILL.md 正文（含资源索引），需要深入时用 file 读对应 reference/说明（如 references/xxx.md、scripts/xxx.py）。只有 SKILL.md 与资源索引里列出的文本文件可读；二进制/脚本运行请用 extract_skill_assets 释放。',
       WorkFileService.props2(
-        'name', WorkFileService.strProp('技能 id, 如 ppt'),
-        'file', WorkFileService.strProp('可选: 技能内的参考文件相对路径, 省略返回 SKILL.md 或全量 bundle')),
+        'name', WorkFileService.strProp('技能 id, 如 data-analysis'),
+        'file', WorkFileService.strProp('可选: 技能内资源相对路径（如 references/xxx.md、scripts/xxx.py）；省略返回 SKILL.md')),
+      ['name']));
+    defs.push(WorkFileService.makeTool('extract_skill_assets',
+      '把技能的随包资源（脚本、模板、参考文件等）释放到工作区 .skills/<id>/，返回文件清单与运行提示。运行技能自带 Python 脚本或使用模板前先调用；纯指导型技能会直接提示无需释放。重复调用幂等覆盖。',
+      WorkFileService.props1(
+        'name', WorkFileService.strProp('技能 id, 如 data-analysis、paper-reader')),
       ['name']));
     let harnessDefs: Record<string, Object>[] = HarnessTools.toolDefs();
     for (let i: number = 0; i < harnessDefs.length; i++) {
@@ -1886,6 +2558,26 @@ export class WorkFileService {
   // 路径是否为目录(公开给 WorkToolRunner)
   static isDirPath(abs: string): boolean {
     return fileIo.statSync(abs).isDirectory();
+  }
+
+  // 读取文件开头最多 maxLen 字节(文件管理页文本预览用, 超大文件只取前缀); 超过 maxLen 不是错误
+  static readBytesPrefixPublic(abs: string, maxLen: number): ArrayBuffer {
+    let stat: fileIo.Stat = fileIo.statSync(abs);
+    let readLen: number = stat.size;
+    if (maxLen > 0 && maxLen < readLen) {
+      readLen = maxLen;
+    }
+    let buffer: ArrayBuffer = new ArrayBuffer(readLen);
+    if (readLen <= 0) {
+      return buffer;
+    }
+    let file: fileIo.File = fileIo.openSync(abs, fileIo.OpenMode.READ_ONLY);
+    try {
+      fileIo.readSync(file.fd, buffer, { offset: 0, length: readLen });
+    } finally {
+      fileIo.closeSync(file);
+    }
+    return buffer;
   }
 
   // 读取文件字节(公开给 WorkToolRunner); 超过 maxLen 抛错

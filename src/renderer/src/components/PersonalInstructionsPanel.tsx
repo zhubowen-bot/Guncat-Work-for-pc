@@ -190,6 +190,8 @@ export function PersonalInstructionsPanel(props: PersonalInstructionsPanelProps 
     Boolean(props.initialEditingId) && props.initialPreview === true
   )
   const [saving, setSaving] = useState(false)
+  /** 正在切换启用状态的条目 id（切换时禁用该行开关，避免连点把两次写盘顺序打乱） */
+  const [togglingId, setTogglingId] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
@@ -326,6 +328,12 @@ export function PersonalInstructionsPanel(props: PersonalInstructionsPanelProps 
     if (draft.id !== '') {
       item.id = draft.id
       item.updatedAt = Date.now()
+      // 编辑不改变启用状态：已关闭的条目改完内容/范围后仍是关闭的，要重新开启需在列表里拨开关。
+      // （PersonalInstruction.create 默认 enabled=true；不保留就会被一次编辑悄悄重新启用。）
+      const existing = items.find((entry) => entry.id === item.id)
+      if (existing !== undefined) {
+        item.enabled = existing.enabled
+      }
     }
     const index = PersonalInstruction.indexOfId(items, item.id)
     const next = items.slice()
@@ -341,6 +349,33 @@ export function PersonalInstructionsPanel(props: PersonalInstructionsPanelProps 
     }
     pushNotice('info', draft.id === '' ? '已添加个性化指令' : '已保存个性化指令')
     closeEditor()
+  }
+
+  // 逐条启用/停用：保留名称/正文/生效范围/更新时间，只改 enabled。
+  // 关闭后仍留在列表里（标注「已关闭」、可重新打开），只是不再拼进系统提示词。
+  async function toggleEnabled(item: PersonalInstruction, nextEnabled: boolean): Promise<void> {
+    if (togglingId !== '') {
+      return
+    }
+    setTogglingId(item.id)
+    const next = items.map((current) => {
+      if (current.id !== item.id) {
+        return current
+      }
+      const updated = new PersonalInstruction()
+      updated.id = current.id
+      updated.name = current.name
+      updated.content = current.content
+      updated.scopes = current.scopes.slice()
+      updated.enabled = nextEnabled
+      updated.updatedAt = current.updatedAt
+      return updated
+    })
+    const saved = await persist(next)
+    setTogglingId('')
+    if (saved) {
+      pushNotice('info', nextEnabled ? '已启用这条个性化指令' : '已关闭这条个性化指令，不再拼进系统提示词')
+    }
   }
 
   async function removeItem(): Promise<void> {
@@ -408,7 +443,7 @@ export function PersonalInstructionsPanel(props: PersonalInstructionsPanelProps 
           <p className="settings-personal__intro">
             {items.length === 0
               ? '把长期偏好（语气、格式、术语、工作习惯）写下来，保存后按所选范围自动生效。'
-              : '点击条目编辑指令与生效范围。'}
+              : `共 ${items.length} 条 · 已开启 ${items.filter((item) => item.enabled).length} 条；点条目编辑内容与生效范围，右侧开关可随时停用或重新启用。`}
           </p>
           {/* 右上入口：空态之外也要有，和鸿蒙版设置页头部的「新建」一致 */}
           <button
@@ -445,22 +480,49 @@ export function PersonalInstructionsPanel(props: PersonalInstructionsPanelProps 
               {items.map((item, index) => (
                 <Fragment key={item.id}>
                   {index > 0 ? <div className="settings-personal__divider" /> : null}
-                  <button
-                    type="button"
+                  <div
                     className="settings-personal__row"
-                    onClick={() => openEditor(item)}
+                    data-disabled={!item.enabled}
+                    data-id={item.id}
                   >
-                    <span className="settings-personal__row-copy">
-                      <span className="settings-personal__row-name">{item.displayName()}</span>
-                      <span className="settings-personal__row-scopes">
-                        生效范围：{itemScopeSummary(item)}
+                    <button
+                      type="button"
+                      className="settings-personal__row-main"
+                      title="编辑这条个性化指令"
+                      onClick={() => openEditor(item)}
+                    >
+                      <span className="settings-personal__row-copy">
+                        <span className="settings-personal__row-titleline">
+                          <span className="settings-personal__row-name">{item.displayName()}</span>
+                          {!item.enabled ? <span className="settings-personal__offtag">已关闭</span> : null}
+                        </span>
+                        <span className="settings-personal__row-scopes">
+                          {item.enabled ? '生效范围：' : '已关闭 · 生效范围：'}{itemScopeSummary(item)}
+                        </span>
+                        <span className="settings-personal__row-summary">{item.summary()}</span>
                       </span>
-                      <span className="settings-personal__row-summary">{item.summary()}</span>
-                    </span>
-                    <span className="settings-personal__row-chevron" aria-hidden="true">
-                      <IconChevronRight size={16} />
-                    </span>
-                  </button>
+                      <span className="settings-personal__row-chevron" aria-hidden="true">
+                        <IconChevronRight size={16} />
+                      </span>
+                    </button>
+                    <label
+                      className="settings-personal__switch"
+                      title={item.enabled ? '停用这条指令（保留内容，不再拼进提示词）' : '重新启用这条指令'}
+                    >
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-checked={item.enabled}
+                        aria-label={`${item.enabled ? '停用' : '启用'}个性化指令：${item.displayName()}`}
+                        checked={item.enabled}
+                        disabled={togglingId !== ''}
+                        onChange={(e) => void toggleEnabled(item, e.target.checked)}
+                      />
+                      <span className="settings-toggle__track" aria-hidden="true">
+                        <span className="settings-toggle__thumb" />
+                      </span>
+                    </label>
+                  </div>
                 </Fragment>
               ))}
             </div>

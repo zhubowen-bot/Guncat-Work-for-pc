@@ -20,6 +20,8 @@ import { ToolCallAccumulator, collectCompletionsToolDelta, collectResponsesToolI
 import { LOCAL_SEARCH_TOOL_NAME, LOCAL_SEARCH_TOOL_DESC_CHAT, LOCAL_SEARCH_TOOL_DESC_CHAT_FALLBACK,
   LOCAL_SEARCH_QUERY_PROP_DESC } from './LocalWebSearch';
 import { HarnessTools } from './HarnessTools';
+import { FileUploadService } from './FileUploadService';
+import { dataUrlToArrayBuffer, isHttpUrl } from '../common/Utils';
 import { UsageService } from '../usage/UsageService';
 import { UsagePricing } from '../usage/UsagePricing';
 
@@ -132,9 +134,59 @@ export function resolveEndpointUrl(config: ApiConfig, protocol: string): string 
   return LLMProtocol.resolveEndpoint(config.baseUrl, protocol, config.autoSuffix);
 }
 
+// 聊天模式请求历史的硬预算。聊天模式原先**完全不做裁剪**: 会话越长, 历史里
+// 每条消息的正文/思考/工具结果/历史图片 dataUrl 都会被重新拼进请求体。几百轮后
+// 单次 JSON.stringify 就是几十 MB, 既容易触发上下文 400, 也会在请求构造阶段
+// 撑爆内存。这里按字符估算做滑动窗口: 超过预算时从最早的消息开始丢, 但至少
+// 保留最近 MIN 条, 并从 user 消息边界开始(避免拆散 assistant(tool_calls)+tool 组)。
+const CHAT_HISTORY_MAX_CHARS: number = 300000;
+const CHAT_HISTORY_KEEP_MIN_MESSAGES: number = 12;
+
+function chatHistoryMessageCost(m: Message): number {
+  let cost: number = m.content.length + m.reasoning.length;
+  for (let i: number = 0; i < m.toolCalls.length; i++) {
+    cost += m.toolCalls[i].argsJson.length + m.toolCalls[i].result.length;
+  }
+  for (let i: number = 0; i < m.attachments.length; i++) {
+    // dataUrl 是 base64 内联图片, 必须计入预算, 否则"历史图片反复上传"这一项
+    // 根本不会触发裁剪。
+    cost += m.attachments[i].parsedText.length + m.attachments[i].dataUrl.length;
+  }
+  return cost;
+}
+
+export function trimChatHistoryForRequest(history: Message[]): Message[] {
+  if (history.length <= CHAT_HISTORY_KEEP_MIN_MESSAGES) {
+    return history;
+  }
+  let total: number = 0;
+  let cut: number = -1;
+  for (let i: number = history.length - 1; i >= 0; i--) {
+    total += chatHistoryMessageCost(history[i]);
+    if (total > CHAT_HISTORY_MAX_CHARS &&
+      history.length - i >= CHAT_HISTORY_KEEP_MIN_MESSAGES) {
+      cut = i;
+      break;
+    }
+  }
+  if (cut <= 0) {
+    return history;
+  }
+  // 向前对齐到最近的 user 消息: 保留的窗口必须从一轮对话的开头开始,
+  // 否则第一批 assistant(tool_calls) 可能缺少对应的 tool 结果, 服务端直接 400。
+  while (cut > 0 && history[cut].role !== 'user') {
+    cut--;
+  }
+  if (cut <= 0) {
+    return history;
+  }
+  return history.slice(cut);
+}
+
 function buildChatCompletionsBody(config: ApiConfig, agent: Agent | null,
   history: Message[], userText: string,
   thinkingEnabled: boolean, webSearchEnabled: boolean): Record<string, Object> {
+  history = trimChatHistoryForRequest(history);
   let messages: Record<string, Object>[] = [];
   if (agent !== null && agent.systemPrompt !== '') {
     messages.push({ role: 'system', content: agent.systemPrompt });
@@ -156,7 +208,7 @@ function buildChatCompletionsBody(config: ApiConfig, agent: Agent | null,
       }
       for (let j: number = 0; j < m.attachments.length; j++) {
         let attachment: Attachment = m.attachments[j];
-        if (attachment.parsedText !== '' || attachment.dataUrl === '') {
+        if (attachment.parsedText !== '' || (attachment.dataUrl === '' && attachment.fileId === '')) {
           continue;
         }
         if (attachment.type === 'image') {
@@ -321,6 +373,7 @@ export function responsesReasoningItems(reasoningItemsJson: string, reasoningTex
 function buildResponsesBody(config: ApiConfig, agent: Agent | null,
   history: Message[], userText: string,
   thinkingEnabled: boolean, webSearchEnabled: boolean): Record<string, Object> {
+  history = trimChatHistoryForRequest(history);
   let input: Record<string, Object>[] = [];
   // Responses 没有 reasoning_content 字段: 思考以 reasoning input item 回传(见 responsesReasoningItems)
   let allowPlainReasoning: boolean = !LLMProtocol.isOfficialOpenAI(config.baseUrl);
@@ -338,7 +391,7 @@ function buildResponsesBody(config: ApiConfig, agent: Agent | null,
       contentParts.push({ type: 'input_text', text: m.content });
       for (let j: number = 0; j < m.attachments.length; j++) {
         let attachment: Attachment = m.attachments[j];
-        if (attachment.parsedText !== '' || attachment.dataUrl === '') {
+        if (attachment.parsedText !== '' || (attachment.dataUrl === '' && attachment.fileId === '')) {
           continue;
         }
         if (attachment.type === 'image') {
@@ -508,6 +561,7 @@ function appendAnthropicMessage(messages: Record<string, Object>[], role: string
 function buildAnthropicBody(config: ApiConfig, agent: Agent | null,
   history: Message[], userText: string,
   thinkingEnabled: boolean, webSearchEnabled: boolean): Record<string, Object> {
+  history = trimChatHistoryForRequest(history);
   let messages: Record<string, Object>[] = [];
   for (let i: number = 0; i < history.length; i++) {
     let m: Message = history[i];
@@ -525,7 +579,7 @@ function buildAnthropicBody(config: ApiConfig, agent: Agent | null,
       }
       for (let j: number = 0; j < m.attachments.length; j++) {
         let attachment: Attachment = m.attachments[j];
-        if (attachment.parsedText !== '' || attachment.dataUrl === '') {
+        if (attachment.parsedText !== '' || (attachment.dataUrl === '' && attachment.fileId === '')) {
           continue;
         }
         if (attachment.type === 'image') {
@@ -1195,6 +1249,56 @@ export function deriveStreamStats(usage: Record<string, Object> | null, elapsedM
 export class ChatService {
   private static activeRequest: http.HttpRequest | null = null;
 
+  // 图片附件请求前准备: DeepSeek 官方端点优先把历史里仍只有 dataUrl 的图片补传 Files API;
+  // 已上传(fileId)、公网 URL、已尝试失败过的不再重复上传; 失败/非 DeepSeek 保持 base64 内联。
+  // 只处理本轮真正会下发的历史窗口(避免为已被裁剪掉的旧图做无谓上传)。
+  // 旧会话升级后首次请求会一次性批量迁移全部活跃旧图, 之后 fileId 与 fileUploadTried
+  // 都会落盘, 不再改写历史前缀; 失败过的固定走 base64, 不会重启后延迟再变一次。
+  private static async prepareHistoryImages(config: ApiConfig, history: Message[]): Promise<void> {
+    if (!LLMProtocol.supportsFilesApi(config.baseUrl)) {
+      return;
+    }
+    let activeHistory: Message[] = trimChatHistoryForRequest(history);
+    for (let i: number = 0; i < activeHistory.length; i++) {
+      let m: Message = activeHistory[i];
+      if (m.role !== 'user') {
+        continue;
+      }
+      for (let j: number = 0; j < m.attachments.length; j++) {
+        let att: Attachment = m.attachments[j];
+        if (att.type !== 'image' || att.parsedText !== '' || att.fileId !== '' ||
+          att.fileUploadTried || att.dataUrl === '' || isHttpUrl(att.dataUrl)) {
+          continue;
+        }
+        let raw: ArrayBuffer | null = dataUrlToArrayBuffer(att.dataUrl);
+        if (raw === null) {
+          continue;
+        }
+        att.fileUploadTried = true;
+        try {
+          let comma: number = att.dataUrl.indexOf(';base64,');
+          let mime: string = 'image/jpeg';
+          if (comma > 0) {
+            let prefix: string = att.dataUrl.substring(0, comma);
+            if (prefix.startsWith('data:')) {
+              prefix = prefix.substring(5);
+            }
+            if (prefix !== '') {
+              mime = prefix;
+            }
+          }
+          let name: string = att.name !== '' ? att.name : 'image';
+          let id: string = await FileUploadService.uploadFile(config, name, mime, raw);
+          if (id !== '') {
+            att.fileId = id;
+          }
+        } catch (e) {
+          // 上传失败保留 dataUrl, 构建请求体时继续走 base64 内联兜底
+        }
+      }
+    }
+  }
+
   static async streamChat(
     config: ApiConfig,
     agent: Agent | null,
@@ -1207,6 +1311,8 @@ export class ChatService {
   ): Promise<ChatStreamResult> {
     let protocol: string = getProtocol(config.provider);
     let url: string = resolveEndpointUrl(config, protocol);
+    // 图片附件优先上传 Files API(或 URL 直传), 失败才 base64 内联; 必须在构造请求体前完成
+    await ChatService.prepareHistoryImages(config, history);
 
     let body: Record<string, Object>;
     if (protocol === 'responses') {
@@ -1351,17 +1457,17 @@ export class ChatService {
           'Content-Type': 'application/json'
         };
         if (protocol === 'anthropic') {
-          let needsAnthropicBeta: boolean = false;
-          for (let hi: number = 0; hi < history.length; hi++) {
+          // DeepSeek 官方端点从会话第一条请求起就固定携带 beta 头: 避免纯文本轮 -> 首次带图轮
+          // 在请求头层面从无到有变化, 影响服务端按完整请求维度做的前缀缓存。
+          // 其他端点仍只在历史确实引用 file_id 时才带。
+          let needsAnthropicBeta: boolean = LLMProtocol.supportsFilesApi(config.baseUrl);
+          for (let hi: number = 0; hi < history.length && !needsAnthropicBeta; hi++) {
             let hm: Message = history[hi];
             for (let hj: number = 0; hj < hm.attachments.length; hj++) {
               if (hm.attachments[hj].fileId !== '') {
                 needsAnthropicBeta = true;
                 break;
               }
-            }
-            if (needsAnthropicBeta) {
-              break;
             }
           }
           headers['x-api-key'] = config.apiKey;

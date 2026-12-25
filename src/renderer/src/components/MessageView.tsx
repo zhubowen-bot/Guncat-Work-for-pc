@@ -13,6 +13,7 @@ import { ToolCallRow } from './Disclosure'
 import { GuncatUiBlock } from '../guncat-ui/GuncatUiBlock'
 import { APP_ICON_SRC } from './AgentGlyph'
 import { docxFileName } from '../fileName'
+import { AigcBadge, stampReplyForCopy } from './AigcBadge'
 import { useSpeech, speechTextOf } from '../speech/speechStore'
 import { useStore } from '../store'
 import { formatStats, stripMarkdown } from '../turns'
@@ -166,6 +167,8 @@ export function MessageActions({
   const conversationId = useStore((s) => s.activeId)
   const pushNotice = useStore((s) => s.pushNotice)
   const regenerate = useStore((s) => s.regenerate)
+  // 「AI生成标识」总开关：只在用户打开后才在复制回答时追加显式标识；默认关闭时原样复制。
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
   const speak = useSpeech((s) => s.speak)
   const speechSupported = useSpeech((s) => s.supported)
   const stats = formatStats(message)
@@ -183,16 +186,16 @@ export function MessageActions({
       {extra}
       <button
         className="act"
-        title="复制纯文本（剥掉 Markdown 标记）"
-        onClick={() => copy(stripMarkdown(text), '已复制')}
+        title={aigcEnabled ? '复制纯文本（末尾按 AI生成标识 开关追加标记）' : '复制纯文本（剥掉 Markdown 标记）'}
+        onClick={() => copy(stampReplyForCopy(stripMarkdown(text), false, aigcEnabled), '已复制')}
       >
         <IconCopy size={14} />
         文本
       </button>
       <button
         className="act"
-        title="复制 Markdown 原文"
-        onClick={() => copy(text, '已复制 Markdown')}
+        title={aigcEnabled ? '复制 Markdown 原文（末尾按 AI生成标识 开关追加引用标记）' : '复制 Markdown 原文'}
+        onClick={() => copy(stampReplyForCopy(text, true, aigcEnabled), '已复制 Markdown')}
       >
         <IconCopy size={14} />
         MD
@@ -249,10 +252,13 @@ export function MessageActions({
  *  工具行不在这里渲染：聊天模式由 MessageView 排在上面，工作模式收进「过程」区。 */
 export function AssistantBody({
   message,
-  interactive
+  interactive,
+  streaming = false
 }: {
   message: MessageDto
   interactive: boolean
+  /** 传给交互界面块：流式途中不提前闪出兜底总结（完成后/截断后照常显示） */
+  streaming?: boolean
 }) {
   const send = useStore((s) => s.send)
   const patchMessageContent = useStore((s) => s.patchMessageContent)
@@ -270,6 +276,7 @@ export function AssistantBody({
         <GuncatUiBlock
           content={body}
           interactive={interactive}
+          streaming={streaming}
           onSend={(value) => void send(value)}
           onStateChange={(stateJson) => {
             // 本地状态回传（拖动/勾选/填表）：先冻结自动置底 —— 用户正在卡片里操作时
@@ -300,6 +307,8 @@ export function MessageView({
   // 原版 ChatBubbleView：思考条在「流式中」或「已有思考内容」时出现；
   // 关掉深度思考时不挂空的思考条（否则那条永远不填内容，看起来像卡住）。
   const thinkingExpected = useStore((s) => s.thinkingEnabled)
+  // AI生成标识：开关打开时，助手回答底部显示小角标；用户消息不显示。
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
 
   if (isUser) {
     return (
@@ -388,7 +397,13 @@ export function MessageView({
           <ToolList calls={message.toolCalls} variant="chat" streaming={streaming} />
         ) : null}
         <div className="bubble bubble--ai">
-          <AssistantBody message={message} interactive={interactive} />
+          <AssistantBody message={message} interactive={interactive} streaming={streaming} />
+          {/* 只在回答结束（非流式）且确有正文/界面内容时显示；流式途中不提前挂角标 */}
+          {aigcEnabled && !streaming && (text.trim() !== '' || body.trim() !== '') ? (
+            <div className="aigc-row">
+              <AigcBadge />
+            </div>
+          ) : null}
           {/* 操作行只在**回答结束后**出现（原版 ChatBubbleView 的条件是
               `!isStreaming && content !== '' && (!isWork || isLastAssistant)`）：
               流式时给一排还没意义的按钮，既闪又容易误点。 */}

@@ -687,3 +687,123 @@ export function IconDot(props: IconProps) {
     </Svg>
   )
 }
+
+// ===== 文件管理（8.0） =====
+
+/** 文件管理入口（文件夹 + 目录行） */
+export function IconFileManager(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.4 7.4a2 2 0 0 1 2-2h3.2l1.7 2.3h8.3a2 2 0 0 1 2 2v7.9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7.4Z" />
+      <path d="M7.6 11.4h8.8M7.6 14.2h8.8M7.6 17h5.2" />
+    </Svg>
+  )
+}
+
+/** 新建文件夹（文件夹 + 加号） */
+export function IconFolderPlus(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.4 7.4a2 2 0 0 1 2-2h3.2l1.7 2.3h8.3a2 2 0 0 1 2 2v7.9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7.4Z" />
+      <path d="M12 10.8v5.2M9.4 13.4h5.2" />
+    </Svg>
+  )
+}
+
+/** 上传（箭头向上进托盘） */
+export function IconUpload(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 15.4V4.4M7.8 8.6 12 4.4l4.2 4.2" />
+      <path d="M4.2 15.2v2.6a2 2 0 0 0 2 2h11.6a2 2 0 0 0 2-2v-2.6" />
+    </Svg>
+  )
+}
+
+/** 用系统默认程序打开（外链） */
+export function IconExternal(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M13.4 4.4h6.2v6.2" />
+      <path d="M19.6 4.4 10.8 13.2" />
+      <path d="M18.2 13.6v4.6a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2V8.4a2 2 0 0 1 2-2h4.4" />
+    </Svg>
+  )
+}
+
+/** 页内预览（眼睛） */
+export function IconEye(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.8 12s3.4-6 9.2-6 9.2 6 9.2 6-3.4 6-9.2 6-9.2-6-9.2-6Z" />
+      <circle cx="12" cy="12" r="2.6" />
+    </Svg>
+  )
+}
+
+/** 在系统文件管理器中显示（文件夹 + 定位镜） */
+export function IconReveal(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.4 7.4a2 2 0 0 1 2-2h3.2l1.7 2.3h5.4a2 2 0 0 1 2 2v1.2" />
+      <path d="M3.4 7.4v9.2a2 2 0 0 0 2 2h7.2" />
+      <circle cx="16.6" cy="16" r="2.8" />
+      <path d="m18.8 18.2 2.3 2.3" />
+    </Svg>
+  )
+}
+
+// ===== 设置「系统」分组与配置指引新增图标 =====
+
+/** 更新日志 / 文档 / 配置指引（书页） */
+export function IconBook(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.2 5.2A2 2 0 0 1 6.2 3.2h11.6a2 2 0 0 1 2 2v15.6H6.2a2 2 0 0 1-2-2V5.2Z" />
+      <path d="M8 3.2v17.6" />
+      <path d="M11.6 8.2h5M11.6 11.8h5" />
+    </Svg>
+  )
+}
+
+/** 合规与许可（盾牌） */
+export function IconShield(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3.2 19.4 6v6.1c0 4.2-2.9 7.1-7.4 8.7-4.5-1.6-7.4-4.5-7.4-8.7V6L12 3.2Z" />
+      <path d="m8.8 12.2 2.2 2.2 4.2-4.4" />
+    </Svg>
+  )
+}
+
+/** 密钥只保存在本机（锁） */
+export function IconLock(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5" y="10.6" width="14" height="9.8" rx="2" />
+      <path d="M8.2 10.6V7.8a3.8 3.8 0 0 1 7.6 0v2.8" />
+      <path d="M12 14.4v2.4" />
+    </Svg>
+  )
+}
+
+/** 打开外部链接 / 开放平台 */
+export function IconExternalLink(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M13.2 4.2h6.6v6.6" />
+      <path d="M19.8 4.2 11 13" />
+      <path d="M18 13.6v4.6a2 2 0 0 1-2 2H5.8a2 2 0 0 1-2-2V7.4a2 2 0 0 1 2-2h4.6" />
+    </Svg>
+  )
+}
+
+/** AI生成标识（星芒，不用 emoji） */
+export function IconSparkles(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M11 3.6 12.9 8.3 17.6 10.2 12.9 12.1 11 16.8 9.1 12.1 4.4 10.2 9.1 8.3 11 3.6Z" />
+      <path d="m18.2 14.6.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2Z" />
+    </Svg>
+  )
+}

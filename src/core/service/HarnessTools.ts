@@ -18,6 +18,7 @@ import { GoalService, GoalItem } from './GoalService';
 import { WebFetchService } from './WebFetchService';
 import { SessionLogService } from './SessionLogService';
 import { JsCodeService } from './JsCodeService';
+import { PythonService } from './PythonService';
 import { AskUserBridge, AskAnswer } from './AskUserBridge';
 import { CommandService, RUN_COMMAND_TOOL_NAME, JOB_LIST_TOOL_NAME,
   JOB_OUTPUT_TOOL_NAME, JOB_KILL_TOOL_NAME } from './CommandService';
@@ -96,7 +97,8 @@ export class HarnessTools {
       name === 'goal_create' || name === 'goal_update' ||
       name === 'schedule_create' || name === 'schedule_delete' ||
       name === 'run_js' || name === RUN_COMMAND_TOOL_NAME ||
-      name === JOB_OUTPUT_TOOL_NAME || name === JOB_KILL_TOOL_NAME;
+      name === JOB_OUTPUT_TOOL_NAME || name === JOB_KILL_TOOL_NAME ||
+      name === PythonService.TOOL_NAME;
   }
 
   // ===== 分发(由 WorkFileService.dispatchTool 兜底转发) =====
@@ -185,6 +187,11 @@ export class HarnessTools {
     }
     if (name === JsCodeService.TOOL_NAME) {
       return await JsCodeService.run(root, args);
+    }
+    // 本机 Python 执行(见 PythonService): 调用本机已安装的 Python 3.10+ 子进程, 工作目录=工作区,
+    // 随包 guncat_office 经 PYTHONPATH 注入; 缺解释器/缺库时由 PythonService 返回可行动错误。
+    if (name === PythonService.TOOL_NAME) {
+      return await PythonService.run(context, convId, args);
     }
     // 本机命令执行(安全边界见 CommandService): 审批走 AskUserBridge 同一条挂起链路
     if (name === RUN_COMMAND_TOOL_NAME) {
@@ -674,6 +681,20 @@ export class HarnessTools {
         'code', HarnessTools.strProp('要执行的 JS 代码; 文件内容用 inputs["路径"] 或 read("路径") 读取, 产出用 write("路径", 内容) 写出'),
         'files', HarnessTools.strProp('可选: 要预载为只读输入的工作区文件相对路径(如 "data/in.csv"), 多个用逗号或 JSON 数组分隔(最多 6 个, 单个 ≤512KB); 不传则脚本里没有可读输入, 需要文件内容时必须传'),
         'timeout_ms', HarnessTools.strProp('可选: 执行超时毫秒数, 默认 10000, 范围 1000~30000')),
+      ['code']));
+    defs.push(HarnessTools.makeTool(PythonService.TOOL_NAME,
+      '在本机已安装的 Python 3.10+ 解释器里执行一段 Python 代码(每次调用一个独立子进程; 需本机已装 Python 与所需第三方库, 不是应用内置运行时)。' +
+      '**目录与其它工具完全一致**: 工作目录就是本会话工作区(可用 cwd 切到工作区内的子目录, 只能是相对路径), 脚本里直接 `open("data/a.csv")` 与 read_file("data/a.csv") 读的是同一份文件; 相对路径即可, 产物写到当前目录也立刻能被 read_file/glob 看到。' +
+      '与 run_command 的分工: run_python 直接执行 Python 源码, 无需处理 shell 引号/转义, 适合算数/统计/正则/JSON/CSV 数据处理与调用随包 Office 引擎生成文档; 需要运行本机其它程序或 shell 管道时用 run_command。' +
+      '**随包 `guncat_office`(无需安装, 经 PYTHONPATH 注入)**: 正式 PPT/Word/Excel 首选 Office Studio v4 —— Deck/Slide(PPT: 自由构图/主题/矢量图表/图标/动效/Morph/自动播放/动态 GIF/预览/QA)、Doc(Word: 封面/TOC 域/页眉页脚/统计卡/表格/图表/预览)、Workbook(Excel: KPI 看板/原生图表/条件格式/公式/模型/预览)。先 load_skill("ppt"/"docx"/"xlsx") 读对应技能, 再用 run_python 或 run_command 写构建脚本并 `import guncat_office`; 产物写进工作区后调用 select_artifacts 登记。旧 write_* 工具只用于简单草稿/兼容。' +
+      '**本机第三方库(需已装在同一解释器)**: numpy/pandas/scipy、matplotlib(无界面环境请先 `matplotlib.use("Agg")` 再 savefig)、Pillow、lxml、bs4、regex、python-docx、python-pptx、openpyxl、XlsxWriter、reportlab、pypdf、sympy、requests、PyYAML、jinja2 等; 缺解释器或缺少某个包时工具会返回明确错误与可执行的安装命令(缺库提示给出 pip install; 也可设置环境变量 GUNCAT_PYTHON 指向可用的 python 后重启应用)。运行期不能 pip install, 工具也不会代为安装。' +
+      '返回值: 打印到 stdout 的内容随结果返回; 异常会附 traceback 与错误信息; 脚本用 `raise SystemExit(2)`/`sys.exit(N)` 可指定退出码(无 traceback 的非零退出不算工具失败)。' +
+      '**每次调用是独立进程**: 全局变量/环境变量/内存状态不跨调用保留, 要传状态请落文件; 输出超过约 20000 字符会截断, 全文保存到工作区 .spill/ 供 read_file 读回。' +
+      '限制与超时: 代码 ≤128KB, 默认 30 秒超时(timeout_ms 可放宽到 180 秒), 超时会终止 Python 进程及其子进程。',
+      HarnessTools.props3(
+        'code', HarnessTools.strProp('要执行的 Python 源码(可多行; 相对路径以工作区为基准)'),
+        'cwd', HarnessTools.strProp('可选: 工作区内的子目录(相对路径, 如 "data"), 默认工作区根'),
+        'timeout_ms', HarnessTools.strProp('可选: 超时毫秒数, 默认 30000, 范围 1000~180000')),
       ['code']));
     defs.push(HarnessTools.makeTool(RUN_COMMAND_TOOL_NAME,
       '在本机执行一条命令行命令(Windows 用 cmd, macOS/Linux 用 sh), 工作目录固定在本会话工作区。' +

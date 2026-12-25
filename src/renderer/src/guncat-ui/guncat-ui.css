@@ -461,6 +461,11 @@
   white-space: nowrap;
 }
 
+/* 单元格数据长名称 / 长数值完整换行, 不用省略号截断 */
+.gui-table td {
+  overflow-wrap: anywhere;
+}
+
 /* ===== 图表 ===== */
 
 .gui-chart {
@@ -486,6 +491,25 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 图例名称可完整换行；百分比/带单位数值不截断、不收缩 */
+.gui-chart__legend-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gui-chart__legend-value {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.gui-pie__legend {
+  gap: 6px 14px;
 }
 
 .gui-chart__swatch {
@@ -498,9 +522,15 @@
 .gui-chart__labels {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
   color: var(--text-faint);
   margin-top: 2px;
+}
+
+.gui-chart__labels > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* 雷达图要显示**每一根轴**的名字（轴名就是多维对比的语义），
@@ -1003,4 +1033,59 @@
   font-size: 12px;
   color: var(--text-faint);
   font-style: italic;
+}
+
+/* ===== 一句话总结 ===== */
+
+/* 回答最底部的结论条：沿用 PC 交互界面的卡片语言（圆角 + 描边 + CSS 变量），
+   不复刻鸿蒙的白底阴影样式；模型写的 Summary 与漏写时的兜底共用这一套。 */
+.gui-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+}
+
+/* 兜底条渲染在 root 卡片流之外，补一个与 .gui-col gap 一致的间距 */
+.gui-summary--standalone {
+  margin-top: 10px;
+}
+
+.gui-summary__icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.gui-summary__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.gui-summary__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: var(--accent);
+}
+
+.gui-summary__text {
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }

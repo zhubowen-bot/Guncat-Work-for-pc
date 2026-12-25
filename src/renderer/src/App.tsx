@@ -8,6 +8,7 @@ import { Timeline } from './components/Timeline'
 import { WorkspacePanel } from './components/WorkspacePanel'
 import { SettingsPage } from './components/SettingsPage'
 import { UsagePage } from './components/UsagePage'
+import { FileManager } from './components/FileManager'
 import { SpeechBar } from './components/SpeechBar'
 import { MODE_HINT, agentById, isVirtualAgentId } from './conversations'
 import { AgentGlyph } from './components/AgentGlyph'
@@ -515,6 +516,8 @@ export default function App() {
 
       {settingsOpen ? <SettingsPage /> : null}
       <UsagePage />
+      {/* 文件管理整页浮层：与 UsagePage 一样常驻挂载、按 store.fileManagerOpen 决定是否渲染 */}
+      <FileManager />
       <TableOcrDialog />
       <ImageLightbox />
       <SpeechBar />

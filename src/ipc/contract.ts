@@ -111,6 +111,27 @@ export const INVOKE = {
   workspaceReadBinary: 'workspace:readBinary',
 
   /**
+   * 文件管理（对齐鸿蒙 8.0 WorkspaceManagerPage）：按历史会话浏览 / 预览 / 整理工作区文件。
+   * 桌面端没有 Preview Kit 与系统分享面板：文本/常见图片页内预览，其余交系统默认程序；
+   * 「分享」的等价物是「导出/另存为副本」（文本类按 AIGC 开关补显式标识）与「在文件夹中显示」。
+   * 所有通道都返回 FileManagerResult：成功带负载，失败带可直接展示的中文错误。
+   */
+  fileManagerSpaces: 'fileManager:spaces',
+  fileManagerListDir: 'fileManager:listDir',
+  fileManagerPreviewText: 'fileManager:previewText',
+  fileManagerPreviewImage: 'fileManager:previewImage',
+  fileManagerCreateFolder: 'fileManager:createFolder',
+  fileManagerRename: 'fileManager:rename',
+  fileManagerDelete: 'fileManager:delete',
+  fileManagerUpload: 'fileManager:upload',
+  /** 导出：relPath 为空串 = 整个工作区 ZIP；目录 = 该目录 ZIP；文件 = 单文件另存副本 */
+  fileManagerExport: 'fileManager:export',
+  /** 用系统默认程序打开工作区内的文件（仅限工作区根内真实存在的文件） */
+  fileManagerOpen: 'fileManager:open',
+  /** 在系统文件管理器中定位工作区内的文件/文件夹（shell.showItemInFolder） */
+  fileManagerReveal: 'fileManager:reveal',
+
+  /**
    * 用量与成本：按日聚合快照（页面打开时拉一次；不做后台轮询）。
    * options.refreshBalance=true 时允许按 6 小时节流刷新 DeepSeek 余额。
    */
@@ -423,6 +444,12 @@ export interface AppSettingsDto {
   /** 字符串型偏好（朗读音色/语速等） */
   prefs: Record<string, string>
   /**
+   * AI 生成标识总开关（偏好键 guncat_aigc_mark_enabled，默认关闭；升级后关闭）。
+   * 打开后才在界面角标、复制文本与导出产物中写入显式/隐式 AI 标识；
+   * 主进程运行态与 Python 侧配置由 settings:saveFlag 同步。
+   */
+  aigcMarkEnabled: boolean
+  /**
    * 凭据落盘的真实状态（见 core/platform/kit/ArkData 的落盘加密说明）。
    * available=false 时密钥是明文写在配置文件里的，设置面板必须如实显示 ——
    * 不能让用户以为「设置里填了 Key」就等于「Key 被保护了」。
@@ -487,6 +514,11 @@ export interface AttachmentDto {
   thumbnail: string
   parsedText: string
   fileId: string
+  /**
+   * 已尝试上传 Files API 标记（持久化）：成功则有 fileId；失败则固定走 dataUrl/base64 内联，
+   * 重启后不再重复迁移改写历史前缀。旧存档缺省为 false。
+   */
+  fileUploadTried?: boolean
 }
 
 export interface MessageDto {
@@ -637,6 +669,127 @@ export interface WorkspaceInfoDto {
    * 面板据此如实显示「这个目录有没有约定要交给代理」，没有则是空数组。
    */
   instructionFiles: string[]
+}
+
+// ===== 文件管理 =====
+
+/**
+ * 文件管理统一返回：成功带负载，失败带可直接展示的中文错误。
+ * 不用 reject 传递业务错误 —— 渲染层所有操作（含校验失败/路径越界/文件已被删除）
+ * 都按同一套 { ok:false, error } 提示，不依赖 Electron 对 Error 的序列化细节。
+ */
+export type FileManagerResult<T = object> = ({ ok: true } & T) | { ok: false; error: string }
+
+/** 文件管理页内文本预览上限（对齐上游 PREVIEW_TEXT_MAX_BYTES = 128 KB） */
+export const FILE_MANAGER_TEXT_PREVIEW_MAX_BYTES: number = 128 * 1024
+/** 页内图片预览上限（桌面端沿用工作区二进制预览的 16 MB 口径，超过交系统默认程序） */
+export const FILE_MANAGER_IMAGE_PREVIEW_MAX_BYTES: number = 16 * 1024 * 1024
+/** 目录浏览单层最多返回的条目数（超出只返回前 N 项并标 truncated） */
+export const FILE_MANAGER_DIR_MAX_ENTRIES: number = 1000
+/** 可在页内按文本预览的扩展名（对齐上游 TEXT_PREVIEW_EXTS；其余交系统默认程序） */
+export const FILE_MANAGER_TEXT_EXTS: string[] = [
+  'txt', 'md', 'markdown', 'json', 'jsonl', 'csv', 'tsv', 'log', 'xml', 'yaml', 'yml',
+  'toml', 'ini', 'conf', 'cfg', 'properties', 'env', 'plist', 'html', 'htm', 'css',
+  'js', 'mjs', 'jsx', 'ts', 'tsx', 'py', 'java', 'kt', 'kts', 'c', 'h', 'cpp', 'hpp',
+  'cs', 'go', 'rs', 'rb', 'php', 'sql', 'sh', 'bash', 'bat', 'gradle', 'swift', 'dart', 'r'
+]
+/** 可在页内直接显示的常见图片扩展名（svg/heic 等按上游口径交系统默认程序） */
+export const FILE_MANAGER_IMAGE_EXTS: string[] = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
+
+/** 文件管理主列表的一个「历史对话工作区」条目 */
+export interface FileManagerSpaceDto {
+  conversationId: string
+  title: string
+  /** 'work' | 'interactive' | 'chat'（与 ConversationDto.mode 同口径） */
+  mode: string
+  agentId: string
+  /** 会话创建时间（毫秒） */
+  createdAt: number
+  /** 对话最近更新时间（毫秒；取会话最后一条消息时间，无消息时为创建时间） */
+  updatedAt: number
+  /** 工作区根目录最近修改时间（毫秒，0 = 未知；对齐上游 workspaceRootMtime） */
+  mtime: number
+  /** 递归统计的常规文件数 / 文件夹数 / 总字节数；truncated=true 时是扫描上限内的下限 */
+  fileCount: number
+  dirCount: number
+  totalSize: number
+  truncated: boolean
+  /** true = 用户自选目录（不是应用托管的沙箱） */
+  isCustom: boolean
+}
+
+/** 目录单项（相对工作区根的 POSIX 路径，无首尾斜杠） */
+export interface FileManagerEntryDto {
+  name: string
+  path: string
+  isDirectory: boolean
+  size: number
+  /** 最近修改时间（毫秒） */
+  modifiedAt: number
+}
+
+export interface FileManagerSpacesPayload {
+  spaces: FileManagerSpaceDto[]
+}
+
+export interface FileManagerListPayload {
+  /** 规范化后的当前目录相对路径（'' = 工作区根） */
+  path: string
+  entries: FileManagerEntryDto[]
+  truncated: boolean
+  /** 超出上限时实际返回的条数上限（FILE_MANAGER_DIR_MAX_ENTRIES） */
+  limit: number
+}
+
+export interface FileManagerTextPreviewPayload {
+  path: string
+  text: string
+  size: number
+  limit: number
+  truncated: boolean
+}
+
+export interface FileManagerImagePreviewPayload {
+  dataUrl: string
+  mimeType: string
+  size: number
+}
+
+export interface FileManagerCreateFolderPayload {
+  /** 新建文件夹相对工作区根的路径 */
+  path: string
+}
+
+export interface FileManagerRenamePayload {
+  /** 改名后的相对路径（同名未变时为原路径） */
+  path: string
+  /** false = 新旧名称相同，未动磁盘 */
+  changed: boolean
+}
+
+export interface FileManagerDeletePayload {
+  path: string
+}
+
+export interface FileManagerUploadedFileDto {
+  /** 实际落盘的文件名（重名时自动追加 _1/_2…） */
+  name: string
+  originalName: string
+  renamed: boolean
+}
+
+export interface FileManagerUploadPayload {
+  canceled: boolean
+  imported: FileManagerUploadedFileDto[]
+  failed: Array<{ name: string; error: string }>
+}
+
+export interface FileManagerExportPayload {
+  saved: boolean
+  canceled?: boolean
+  /** 实际写入的绝对路径 */
+  path?: string
+  fileName?: string
 }
 
 // ===== 事件（主进程 → 渲染进程） =====

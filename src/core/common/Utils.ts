@@ -1,6 +1,7 @@
 // 简易 ID 生成器
 // 平台适配：原实现在鸿蒙侧使用 @kit.ArkTS 的 util.TextDecoder，
 // 电脑版改用 Web 标准 TextDecoder（Node 与浏览器均原生支持 utf-16le）。
+import { ParsedDataUrl, parseBase64DataUrl } from './DataUrl';
 
 export function generateId(prefix: string): string {
   let timestamp: number = new Date().getTime();
@@ -332,4 +333,25 @@ export function arrayBufferToBase64(buf: ArrayBuffer): string {
     u16[k * 2 + 1] = 0;
   }
   return b64Decoder.decode(u16);
+}
+
+// base64 解码(用于把历史/插件留存的 data URL 重新上传 Files API 或写二进制文件)。
+// 返回独立 ArrayBuffer; 格式不合法或解码失败返回 null, 调用方保留 base64 兜底。
+// 格式校验交给纯逻辑 parseBase64DataUrl(可单测), 这里用 Web 标准 atob 做平台无关解码
+// (Node 16+ 与 Electron 渲染进程均原生提供, 不依赖 @kit.ArkTS)。
+export function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer | null {
+  let parsed: ParsedDataUrl | null = parseBase64DataUrl(dataUrl);
+  if (parsed === null) {
+    return null;
+  }
+  try {
+    let binary: string = atob(parsed.base64);
+    let bytes: Uint8Array = new Uint8Array(binary.length);
+    for (let i: number = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer as ArrayBuffer;
+  } catch (e) {
+    return null;
+  }
 }

@@ -117,6 +117,48 @@ export function dump(bodies) {
     const def = GuncatUiLibrary.def(names[i])
     if (def && !def.promptHidden) visible++
   }
+
+  // 组件契约与提示词口径自检（8.0.0 同步新增；缺一项就直接抛错，不让导出文档静默漂移）：
+  //   1. Summary 必须登记且 text 必填（每份回答以它收尾，渲染器与兜底都依赖这个契约）；
+  //   2. PieChart 必须接受可选的第 4 个位置参数 unit（三参旧程序仍兼容）；
+  //   3. 共享提示词必须带 Summary 收尾硬性要求与 PieChart unit 口径；
+  //   4. 八档丰富度口径必须含「长文与卡片并行」「可交互优先」，轻简档保持 RICHNESS 原文。
+  const summaryDef = GuncatUiLibrary.def('Summary')
+  if (!summaryDef || !summaryDef.params.some((p) => p.name === 'text' && p.required)) {
+    throw new Error('GuncatUiLibrary 缺少 Summary(text 必填) 契约')
+  }
+  const pieDef = GuncatUiLibrary.def('PieChart')
+  const unitParam = pieDef ? pieDef.params.find((p) => p.name === 'unit') : null
+  if (!unitParam || unitParam.required) {
+    throw new Error('GuncatUiLibrary.PieChart 缺少可选 unit 参数')
+  }
+  const promptText = GuncatUiPrompt.promptSection()
+  const sharedPrompt = promptText + '\\n' + GuncatUiPrompt.INTERACTIVE_DUTY
+  if (sharedPrompt.indexOf('Summary("一句话结论")') < 0 || sharedPrompt.indexOf('最后一个元素') < 0) {
+    throw new Error('GuncatUiPrompt 缺少 Summary 收尾硬性要求')
+  }
+  if (GuncatUiPrompt.REPAIR_SYSTEM.indexOf('Summary("一句话结论")') < 0 ||
+    GuncatUiPrompt.REPAIR_INSTRUCTION.indexOf('Summary("一句话结论")') < 0) {
+    throw new Error('界面重做提示词缺少 Summary 收尾要求')
+  }
+  if (promptText.indexOf('unit 传数值单位') < 0) {
+    throw new Error('GuncatUiPrompt 缺少 PieChart unit 口径')
+  }
+  if (GuncatUiPrompt.richnessForTier(false) !== GuncatUiPrompt.RICHNESS) {
+    throw new Error('轻简档丰富度口径应逐字保持 RICHNESS 原文')
+  }
+  const tierRichness = GuncatUiPrompt.richnessForTier(true)
+  if (tierRichness.indexOf('长文与卡片并行') < 0 || tierRichness.indexOf('可交互优先') < 0) {
+    throw new Error('八档丰富度口径缺少「长文与卡片并行」或「可交互优先」')
+  }
+  for (let ti = 0; ti < tiers.length; ti++) {
+    if (tiers[ti].id === 'lite') continue
+    const bodySeg = tiers[ti].segs.find((s) => s.name.indexOf('档位主体') >= 0)
+    if (!bodySeg || bodySeg.text.indexOf('长文与卡片并行') < 0) {
+      throw new Error('档位 ' + tiers[ti].id + ' 的档位主体缺少「长文与卡片并行」要求')
+    }
+  }
+
   return {
     library: {
       registered: names.length,

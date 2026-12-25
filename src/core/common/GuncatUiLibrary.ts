@@ -175,6 +175,10 @@ export class GuncatUiLibrary {
     out.push(new UiComp('TextCallout', g1,
       '轻量提示条。variant 取 neutral|info|warning|success|danger。',
       [sOpt('variant'), sOpt('title'), sOpt('description')]));
+    out.push(new UiComp('Summary', g1,
+      '一句话总结(固定展示在回答最底部的结论条)。**每份回答必须且只能写一条**, '
+        + '作为 root Card 的**最后一个元素**; 用一句话说清最重要的结论或建议, 不要重复正文原句。',
+      [s('text', true)]));
     out.push(new UiComp('Image', g1, '单张图片。src 必须是真实可访问的 https 地址或工作区相对路径。',
       [s('alt', true), sOpt('src')]));
     out.push(new UiComp('ImageBlock', g1, '大图块, 带加载态。',
@@ -228,7 +232,8 @@ export class GuncatUiLibrary {
 
     // ===== 图表 =====
     out.push(new UiComp('BarChart', g4,
-      '柱状图。series 传 Series 数组; variant 取 grouped|stacked。',
+      '柱状图(少量类别的对比)。series 传 Series 数组; variant 取 grouped|stacked; '
+        + 'labels 用 1~4 字短名; 类别超过 6 个改用 HorizontalBarChart。',
       [strings('labels', true), els('series', true), sOpt('variant'), sOpt('xLabel'), sOpt('yLabel'), num('height', false)]));
     out.push(new UiComp('LineChart', g4,
       '折线图, 用于趋势。variant 取 linear|natural|step。',
@@ -240,8 +245,9 @@ export class GuncatUiLibrary {
       '横向条形图(排名类数据在窄栏里最易读)。variant 取 grouped|stacked。',
       [strings('labels', true), els('series', true), sOpt('variant'), sOpt('xLabel'), sOpt('yLabel')]));
     out.push(new UiComp('PieChart', g4,
-      '饼图/环形图。labels 与 values 一一对应; variant 取 pie|donut。',
-      [strings('labels', true), numbers('values', true), sOpt('variant')]));
+      '饼图/环形图。labels 与 values 一一对应; variant 取 pie|donut; '
+        + 'unit 传数值单位(如 "万元"/"件"/"人"), 不写单位就只显示百分比(不要写 "%")。',
+      [strings('labels', true), numbers('values', true), sOpt('variant'), sOpt('unit')]));
     out.push(new UiComp('RadialChart', g4, '径向条形图(多个 0~100 的达成率)。',
       [strings('labels', true), numbers('values', true)]));
     // 雷达图: 视图层早就有 GuncatUiRadarChart 渲染器, 但组件清单一直漏登记 ——
@@ -263,13 +269,14 @@ export class GuncatUiLibrary {
     out.push(new UiComp('BoldText', g5, '加粗文本(通常用于关键数字)。参数同 Text。',
       [sOpt('variant'), s('value', true), sOpt('subtext'), sOpt('subtextVariant'), sOpt('size')]));
     out.push(new UiComp('IconText', g5,
-      '图标 + 标题 + 副标题。icon 传 Icon; layout 取 horizontal|vertical。',
+      '图标 + 标题 + 副标题。icon 传 Icon; layout 取 horizontal(默认)|vertical(图标在标题上方)。',
       [el('icon', true), s('title', true), sOpt('subtitle'), boolean('bold', false), sOpt('layout')]));
     out.push(new UiComp('ImageText', g5,
-      '缩略图 + 标题 + 副标题。layout 取 horizontal|vertical。',
+      '缩略图 + 标题 + 副标题。layout 取 horizontal(默认)|vertical。',
       [s('src', true), s('title', true), sOpt('subtitle'), boolean('bold', false), sOpt('layout')]));
     out.push(new UiComp('MetricIndicatorInline', g5,
-      '单个指标 + 涨跌。trend 形如 {"direction":"up","value":12.5}。',
+      '单个指标 + 涨跌。subtext 是单位/口径, 会紧跟数值排在**同一行**(放不下才换行); '
+        + 'trend 形如 {"direction":"up","value":12.5}。',
       [s('value', true), sOpt('subtext'), obj('trend', false)]));
     out.push(new UiComp('MetricIndicatorWithStrikethrough', g5,
       '带划掉旧值的指标(改前 → 改后)。',
@@ -372,7 +379,8 @@ export class GuncatUiLibrary {
     out.push(new UiComp('Icon', g9,
       '内置矢量图标。name 取: check, close, add, remove, arrow-right, arrow-left, arrow-up, arrow-down,'
         + ' chart, table, list, search, star, heart, share, download, edit, delete, info, warning,'
-        + ' success, error, clock, calendar, user, home, settings, sparkle, refresh, filter, sort。',
+        + ' success, error, clock, calendar, user, home, settings, sparkle, refresh, filter, sort。'
+        + ' name 只能取上述名称, 禁止用 emoji、Unicode 符号或其他字符充当图标。',
       [s('name', true), sOpt('category')]));
 
     return out;

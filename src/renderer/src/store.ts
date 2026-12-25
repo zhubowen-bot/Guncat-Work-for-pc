@@ -185,6 +185,11 @@ interface State {
   settings: AppSettingsDto | null
   /** 独立的「用量与成本」页（从设置页或侧栏底部打开） */
   usageOpen: boolean
+  /**
+   * 文件管理整页浮层是否打开（8.0：按历史会话浏览 / 预览 / 整理各工作区里的文件）。
+   * 与 settingsOpen / usageOpen 同级的全局浮层状态，入口在侧栏。
+   */
+  fileManagerOpen: boolean
   workspace: WorkspaceEntryDto[]
   /**
    * 当前会话的任务统计与目标（工作区面板的统计卡 / 目标卡）。
@@ -260,6 +265,11 @@ interface State {
   setWebSearch(value: boolean): void
   openSettings(open: boolean): void
   openUsage(open: boolean): void
+  /**
+   * 打开/关闭文件管理浮层。关闭时兜底刷新当前会话的工作区与产物汇总 ——
+   * 文件管理和聊天页共用同一份工作区文件，改名/删除/上传后回到对话必须立刻看到最新目录。
+   */
+  openFileManager(open: boolean): void
   toggleWorkspace(open?: boolean): void
   openTableOcr(open: boolean): void
   /** 打开/关闭大图查看（传空串即关闭） */
@@ -313,7 +323,12 @@ function applyEvent(state: State, event: GuncatEvent): Partial<State> {
   switch (event.type) {
     case 'conversation:created':
       return {
-        summaries: [summaryOf(event.conversation), ...state.summaries],
+        // 按 id 去重: 创建路径也可能用返回的 conv 先同步过状态(例如复用已有空草稿),
+        // 事件后到时不能把同一条会话在侧栏里堆两遍。
+        summaries: [
+          summaryOf(event.conversation),
+          ...state.summaries.filter((s) => s.id !== event.conversation.id)
+        ],
         activeId: event.conversation.id,
         active: event.conversation,
         activeAgentId: engineIdOfConversation(event.conversation),
@@ -490,6 +505,7 @@ export const useStore = create<State>((set, get) => {
     artifacts: null,
     notice: null,
     settingsOpen: false,
+    fileManagerOpen: false,
     workspaceOpen: true,
     tableOcrOpen: false,
     lightboxUrl: '',
@@ -620,6 +636,17 @@ export const useStore = create<State>((set, get) => {
       // 这里就会造出一条 agentId 与 mode 互相矛盾的会话，而且它会一直留在列表里。
       const mode = resolveConversationMode(agentId, get().mode)
       const conv = await window.guncat.conversations.create(agentId, mode)
+      // 主进程可能复用同一智能体名下的空草稿(优先带工作区文件的): 复用路径不发
+      // conversation:created, 这里用返回的 conv 直接同步当前会话与列表(upsert, 不重复堆摘要)。
+      set((s) => ({
+        summaries: s.summaries.some((x) => x.id === conv.id)
+          ? s.summaries.map((x) => (x.id === conv.id ? summaryOf(conv) : x))
+          : [summaryOf(conv), ...s.summaries],
+        activeId: conv.id,
+        active: conv,
+        activeAgentId: engineIdOfConversation(conv),
+        mode: conv.mode as AgentMode
+      }))
       // 新建对话时按智能体重置深度思考（效率/轻简模式关、专家模式开）；
       // Agent Loop 形态则强制为开（此时界面上不显示该开关，档位才是开关）
       await get().applyAgentThinkingDefault()
@@ -761,6 +788,17 @@ export const useStore = create<State>((set, get) => {
 
     openUsage(open) {
       set({ usageOpen: open })
+    },
+
+    openFileManager(open) {
+      set({ fileManagerOpen: open })
+      if (!open) {
+        // 文件管理里的改名 / 删除 / 上传可能作用于当前会话（主进程同时推 workspace:changed 事件）；
+        // 关闭时再兜底重读一次工作区与产物汇总，保证回到聊天页看到的是最新目录与文件清单。
+        // 工作区树快照（workspaceTreeText）由主进程按需实时遍历，这里无需额外失效。
+        void get().loadWorkspace()
+        void get().loadArtifacts()
+      }
     },
 
     toggleWorkspace(open) {

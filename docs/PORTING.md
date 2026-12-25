@@ -16,11 +16,36 @@
 | 五 | 平台适配层的两个「后端缺席」补完：PDF 解析、SVG 栅格化 | ✅ 已完成 |
 | 六 | 补上「内核已移植、但没有任何调用点」的那一批能力 | ✅ 已完成 |
 | 七 | 逐项对标审计后的第二轮补齐（界面与体验语义） | ✅ 已完成 |
+| 八 | 8.0.0 功能同步：Office Studio / Skills v2 / 文件管理 / AI生成标识 / Files API / Harness 内核 / 交互一句话总结等 | ✅ 已完成（跨端同发 8.0.0，见阶段八） |
 
 验证方式见 [README 的验证矩阵](../README.md#验证)：`npm run typecheck` / `npm run build` /
-`npm run smoke`（内核 341 项 + 渲染 272 项 + 契约 247 项 + 启动链路 150 项 + 字符扫描，共约 1010 项断言）。
+`npm run smoke`（8.0.0 时：安全语料 43 + 内核 268 + 用量 68 + 渲染 359 + 契约 576 + 启动链路 150，共 1464 项断言 + 字符扫描）。
 移植内核的起点是上游的 521 项纯逻辑回归，两边的断言口径不同：上游测的是 ArkTS 源码，
 这边测的是**跑在 Node 下、经别名解析后的同一套逻辑**。
+
+### 阶段八：8.0.0 功能同步（电脑版与鸿蒙版同发 8.0.0）
+
+阶段八不再追求「逐文件对齐」：直接对照上游 HEAD（`27bd8f5`，含 `v8.0.0-preview` 之后的更新日志）的 CHANGELOG、
+提交与资源，做一张**同步 / 适配 / 不同步**矩阵，再按电脑版技术栈实现。详细用户可见变更见
+[CHANGELOG 8.0.0](../CHANGELOG.md)；这一节只记实现落点与有意保留的差异。
+
+| 能力（鸿蒙 8.0） | 电脑版落点 | 适配 / 差异 |
+| --- | --- | --- |
+| 更新日志（`ReleaseNotesPage` + `rawfile/releases`） | `common/ReleaseNotes.ts` + `Resources/releases/` + `ReleaseNotesPanel.tsx`（设置「系统」内子视图） | 发布说明是**电脑版自己的**历史 CHANGELOG 摘要，不复制鸿蒙发布说明；顺序固定、不排序；通过 `app://guncat/res/` 读取 |
+| AI生成标识开关（默认关闭） | `common/AigcMark.ts`、`DocxBuilder/PptxBuilder/XlsxBuilder`、`WorkToolRunner`、`WorkFileService` ZIP/导出、`SessionManager` 运行态、`PythonService` 注入 `GUNCAT_AIGC_MARK`、`guncat_office.core`；渲染层 `AigcBadge.tsx`、`MessageView/Timeline/WorkArtifactsCard/SpeechBar` 与复制前 stamp | 标识身份改为电脑版 appId `com.guncat.work`；渲染层与主进程各自打包，复制时按设置值临时开启 `AigcMark` 后恢复；默认关闭时所有导出/打包字节与旧版等价（有回归） |
+| 图片优先 Files API / 网络 URL 直传 | `LLMProtocol.supportsFilesApi`、`DataUrl.ts`、`Utils.dataUrlToArrayBuffer`、`AgentLoopService`、`ChatService`、`SessionManager`、`WorkFileService.view_image` | 本地图片不再预编码 dataUrl，改返回原始字节；DeepSeek 官方域优先上传、失败回退 Base64；`Attachment.fileUploadTried` 持久化迁移结果；`view_image(url)` 不下载不上传 |
+| Skills v2（47 支平铺、可执行脚本/模板） | `resources/skills/` 整棵替换、`SkillCatalog.ts`（上游生成物直拷）、`SkillRuntime.ts`、`SkillDirectoryFormatter.ts`、`WorkSkillService.ts` 重写、`extract_skill_assets`（`WorkFileService`） | 资源路径 rawfile→`resources/`；`load_skill` 单文件 32k / 结果 36k；技能文档中的 `shell` 映射为电脑版 `run_command`；20 篇 SKILL.md + 3 篇 studio-api.md 做了桌面运行事实适配（见 5.5） |
+| Office Studio（`guncat_office` Python 引擎） | `resources/python/guncat_office/`（纯 Python 源码，约 1.3MB）+ `PythonService.ts` + `platform/pythonExec.ts` + Office 提示词/工具描述 | **不用鸿蒙原生 CPython**：通过本机 Python 3.10+ 子进程（`GUNCAT_PYTHON`/PATH 发现）；第三方库需本机安装、缺库给 pip 提示；旧 `write_*` 保留兜底；不复制 133MB 鸿蒙运行库与思源黑体字体 |
+| 文件管理 | `main/workspaceManager.ts`、`FileManager.tsx/.css`、`contract/ipc/preload/env/store/Sidebar/App` 增量 | 无 Preview Kit / 系统分享面板：文本与常用图片页内预览、其余系统打开；分享等价为「导出/另存为副本（带 AIGC 标识）」+「在文件夹中显示」；单层 1000 项、ZIP STORE、单文件 64MB/合计 128MB、图片页内 16MB；用 Node fs + realpath/lstat 自实现安全边界，不调用上游 `WorkFileService` 文件管理辅助 |
+| 工作模式精简输出 + `select_artifacts` | `PromptBuilder` 移除强制 Mermaid/自检报告；`WorkArtifacts.ts` 显式清单优先；`WorkFileService` 新增校验工具；`SessionManager` 复用产物汇总 | `select_artifacts` 的 `paths` schema 用 `array<string>`（上游是 string）以兼容模型传真实数组；空数组隐藏卡片；无记录回退旧写文件汇总 |
+| 交互模式：一句话总结 / PieChart unit / 可读性 / 档位丰富度 | `GuncatUiSummary.ts`、`GuncatUiLibrary/Prompt/Paint.ts`、`guncat-ui/{nodes,charts,GuncatUiBlock}.tsx/css`、八档 `resources/interactive-tier-*.md`、导出脚本与提示词文档 | 组件库 **78 注册 / 76 提示词可见**（+Summary），轻简档 RICHNESS 逐字不变；Summary 用电脑版 CSS 变量做自己的总结条，不照搬鸿蒙白底卡片；PieChart unit 纯数据 `UiPieLegend`；雷达标签按顶点坐标；**不同步**卡片白底/选项卡外框/系统图标/单双列/柱图留缝/饼图自适应等纯设计 |
+| Harness：只读命令并发、压缩重试与保留用户原话、项目指令自动载入 | `ShellCommandPolicy.ts`（`run_command` 判定）、`CompactionRetention.ts`、`ProjectInstructions.ts`、`AgentLoopService/ChatService/SessionManager`、`WorkFileService.loadProjectInstructions` 等 | 电脑版工具名是 `run_command`（不是 `shell`）；`WorkspaceInstructionsService` 改为走同一单文件优先 24,000 字符/96KB 语义并与快照脱钩；摘要重试最多丢 8 条最旧非 system；不改变 CommandGuard 判定规则与审批语义 |
+| 会话：同模式只留一条空新对话 | `SessionManager.createConversation` 复用/回收 + `pruneStaleEmptyDrafts`；`store.createConversation` 对复用返回做 upsert | 带工作区文件的空草稿保留并优先复用；带消息的历史会话与其它模式不受影响；`conversations:create` 因此可能返回已有 id（IPC 回归已按新语义调整） |
+| 个性化指令逐条开关 | `PersonalInstruction.enabled` / `PersonalInstructionPrompt` 过滤、`PersonalInstructionsPanel` 开关、`SessionManager.saveString` 同步运行态 | 新建默认启用、旧数据缺省启用；关闭仍保留内容/范围并可重新启用；不抄鸿蒙按钮样式 |
+| 更新日志之外的设置页：配置指引 / 合规与许可 | `DeepSeekGuidePanel.tsx`、`LegalPanel.tsx`、`LegalDocuments.ts`、`resources/guides/deepseek` | 电脑版无独立路由页，全部为设置页内子视图；指引截图沿用上游并明确标注为「界面示意，电脑版入口布局略有不同」；合规文案按电脑版事实重写，不写华为应用市场材料 |
+| 纯外观设计（卡片白底描边、选项卡外框、SymbolGlyph 图标、侧边栏玻璃、手机竖屏排版、指标同行、柱图留缝等） | —— | **不同步**；电脑版保留自己的 CSS 设计语言 |
+| 鸿蒙性能/原生：Python 异步原生调用、线程优先级、分块释放运行库、targetSdk 26 | —— | **不同步**；电脑版本机子进程实现，无该主线程阻塞问题 |
+| CI / GitHub Actions / Agents 协作与 tooling | —— | 不引入；同步经验写在 `AGENTS.md`；`LICENSE` 仍为 Apache-2.0 |
 
 ### 阶段七：逐项对标审计后的第二轮补齐（界面与体验）
 
@@ -330,6 +355,29 @@ ArkTS 与 TS 在空值上语义不同（ArkTS 的 `Object` 接受 `null`），
 `PersonalInstructionStore` 的 `context` 参数从 `common.UIAbilityContext` 改为电脑端统一的全局
 `Context` 别名 —— 与 `AgentLoader` / `StorageManager` 等已移植文件同一写法，行为不变。
 注入范围严格对齐：**不**注入子代理、标题生成、上下文摘要等内部辅助请求，也不改变工具面与权限。
+
+## 5.5 8.0.0 同步新增 / 变更的平台补丁（上游覆盖后需重放）
+
+8.0.0 的同步以 HEAD 为基准合并；下列是对上游文件做过语义修改或电脑版独有的实现，后续整体覆盖上游文件时按表重放：
+
+| 文件 / 资源 | 电脑版补丁 | 原因 |
+| --- | --- | --- |
+| `core/common/AigcMark.ts` | `PRODUCER_CODE` / `PROPAGATOR_CODE` = `com.guncat.work`（上游为鸿蒙 bundleName） | 隐式标识记录电脑版应用身份；其余 stamp/默认关闭逻辑与上游一致 |
+| `resources/python/guncat_office/core.py` | 仅 2 行：`AIGC_PRODUCER_CODE` / `AIGC_PROPAGATOR_CODE` 改为 `com.guncat.work` | 与 `AigcMark.ts` 同一身份；Office Studio 的 `docProps/custom.xml` 用电脑版 appId。覆盖上游 `guncat_office` 后务必重放 |
+| `resources/skills/**`（20 篇 `SKILL.md` + `docx/ppt/xlsx/reference/studio-api.md` 3 篇） | 把设备端口径改为电脑端事实：`shell`→`run_command`；「原生 CPython 3.12 已内置 pandas/matplotlib/...」→本机系统 Python + 本机已安装/经许可 pip；「随包 site-packages / 设备系统字体」→本机库/本机 CJK 字体（`GUNCAT_CJK_FONT` 或系统字体）；不再声称设备通道差异。**frontmatter 与 `SkillCatalog.ts` 保持上游原样**（逐字节） | 技能会指导模型执行具体命令，保留设备端不实描述会误导电脑端运行；脚本本体与模板资产与上游一致 |
+| `core/common/SkillDirectoryFormatter.ts` / `service/WorkSkillService.ts` | 使用政策按电脑端口径（`run_command`、系统 Python、随包 `guncat_office`、缺库经用户许可 pip 或降级）；load 尾部附电脑版运行说明；资源根 `rawfile/`→`resources/`；`context.resourceManager.getRawFileContent` 读取 `skills/<id>/<file>` | 路径与平台事实不同；服务接口保持 `listText/promptSectionWithMode/interactiveIndex/load/extract` 与上游一致 |
+| `core/service/PythonService.ts` + `core/platform/pythonExec.ts` | **电脑版独有实现**：本机 Python 3.10+ 探测（`GUNCAT_PYTHON` → Windows `python`/`py -3`/`python3`，POSIX `python3`/`python`）、独立子进程、临时脚本落 `tempDir/guncat-py` 并清理、`PYTHONPATH=resources/python:workspace:workDir[:继承]`、`GUNCAT_AIGC_MARK`/`GUNCAT_AIGC_MARK_CONFIG`、`PYTHONDONTWRITEBYTECODE`、超时杀进程树、4MB 单流缓冲上限、缺失依赖给 pip 提示 | 上游是应用进程内原生 CPython（`libguncatpy.so` + `rawfile/python/` 133MB 运行库）；电脑版不内嵌解释器，换成系统 Python；不照搬 GIL/线程/软超时等设备行为 |
+| `core/platform/shellExec.ts` | `buildCleanEnv()` 追加：`PYTHONPATH` 前置 `resources/python`（只前置应用自带目录，不继承调用方 `PYTHONPATH`）；`GUNCAT_AIGC_MARK=1/0` | 让 `run_command` 里的 `python3` 也能直接 `import guncat_office` 且遵循 AIGC 总开关（技能文档/Office Studio 双通道一致） |
+| `core/service/WorkFileService.ts` | ① `view_image` 返回 `imageBytes/imageMime/imageName`（`imageDataUrl` 留空），公网 `url` 透传；电脑版保留 ImageProbe/原生解码/8MB 硬上限，**不做自动压缩**；② `select_artifacts` 的 `paths` 用 `array<string>`（两种传参都接受）；③ AIGC ZIP/导出副本：关闭时与原行为逐字节一致，开启时只改副本、根说明文件冲突前置下划线；④ `exportFileViaPicker` 适配电脑版 picker 返回绝对路径 + 同路径覆盖防呆；新增 `exportFileData`、`makeAigcShareCopy`、`zipWorkspacePath`、`renameEntry/removeEntry/createFolderEntry` 等桌面适配（不搬 IEC 软链层）；⑤ `loadProjectInstructions` 走 `ProjectInstructions`；⑥ `run_python` / `extract_skill_assets` 注入工具表并加入变更类；`write_docx/xlsx/pptx/transform_file` 描述改为旧版兜底（保留电脑版 `docx_render`、`run_command`、`write_pptx` 完整 schema） | 电脑版没有设备图片压缩器、文档 picker、IEC 软链层；`ToolSchemaValidator` 对 string 型 `array` 更宽容；桌面安全/导出语义需保持 |
+| `core/service/HarnessTools.ts` | 新增 `run_python` 定义与分发（描述为电脑版本机 Python，非「原生 CPython/无 sh」）；`run_command` 与既有工具保持不变 | 上游新工具面；对齐 schema |
+| `core/service/AgentLoopService.ts` / `ChatService.ts` / `SessionManager.ts` | 上游 `ChatViewModel` 的 8.0 改动全部映射到主进程：Files API 图片准备/历史迁移、`anthropic-beta`、只读 `run_command` 并发（`ShellCommandPolicy`）、摘要重试、压缩保留用户原话、项目指令独立消息、`SkillRuntime.resultLimit`、`select_artifacts` 汇总、AIGC 运行态、空草稿回收/复用；电脑版保留原有桌面提示词/平台补丁。`WorkspaceInstructionsService` 与 `ProjectInstructions` 合流为单文件优先 24k/96KB | 电脑版没有 ArkUI ViewModel；循环、存储与事件在主进程统一编排 |
+| `core/common/PromptBuilder.ts` | 合并上游 8.0（去强制 Mermaid/自检报告、`select_artifacts`/Office Studio/技能 v2/`run_python` 等）同时保留桌面措辞、`run_command`、`docx_render`；`run_python` 描述为系统 Python + 随包 `guncat_office`；`view_image` 写明超 8MB 直接报错不自动压缩；技能里的 `shell` 映射 `run_command` | 上游文案面向设备；电脑端必须如实描述能力 |
+| `core/export/{Docx,Pptx,Xlsx}Builder.ts` + `WorkToolRunner.write_svg` | 接入 `AigcMark` 但**全部受 `isEnabled()` 开关门控**：关闭时不新增 custom.xml/footer/headerFooter/页尾/PNG tEXt，输出与旧版等价；`XlsxExporter` 与上游一致未接标识 | 默认关闭是合规要求；旧测试与旧文件结构保持 |
+| `core/common/WorkArtifacts.ts` | 显式 `select_artifacts` 清单优先；`meta`/`argsJson` 解析、路径归一化、`[]` 隐藏、最后成功调用生效、失败/执行中忽略、无记录回退旧写文件汇总；选中的新产物（如 `run_python` 生成）可展示 | 上游逻辑完整移植并增强容错 |
+| `core/common/GuncatUi{Summary,Library,Prompt,Paint}.ts` + `guncat-ui/*` | 新增 `Summary` 组件与兜底（`GuncatUiSummary`）、PieChart 可选 `unit`（`UiPieLegend`）、雷达标签 `UiChartGeom.radarLabelBoxes`；PC 保留自身控件/卡片样式与饼图图例在环下的版式；**不引入**手机竖屏排版段、白底阴影、选项卡外框、表格/卡片双列布局、系统图标替换、柱图留缝；新增桌面版排版与可读性提示 | 电脑版交互 UI 有独立设计语言，只同步功能与数据可读性 |
+| `renderer/` 设置与标识 | 新增 `ReleaseNotesPanel`、`DeepSeekGuidePanel`、`LegalPanel`、`AigcBadge`、`FileManager`；`SettingsPage` 增「系统」分组；`main.tsx` 在 `styles.css` 之后加载 `settings-pages.css`（覆盖依赖源码顺序）；AIGC 角标/复制只标模型回答与生成物，代码/路径/用户消息不标；`PersonalInstructionsPanel` 行内开关 | 电脑版是整页浮层 + React 组件，无 ArkUI 路由/系统分享/Preview Kit；不抄鸿蒙视觉 |
+| `common/ReleaseNotes.ts`、`common/LegalDocuments.ts`、`resources/releases/`、`guides/deepseek/` | 电脑版自己的发布说明索引（8.0.0/7.3.0/7.2.0/7.1.0/7.0.0-alpha/7.0.0）与合规文案；截图来自上游并标注「示意图，电脑版入口布局略有不同」；许可原文复制到 `resources/licenses/`（含 `guncat_office-THIRD_PARTY_NOTICES.md`） | 不能把鸿蒙发布说明/华为应用市场材料当作电脑版说明；许可清单写电脑版事实 |
+| 未移植 | 上游 `model/ToolCatalog.ts`（设置内只读工具目录）电脑版无对应页面/引用，未创建；`rawfile/玩转应用`、`rawfile/python` 133MB 运行库、`docs/合规`、`.github` 工作流、`tooling/` 复杂校验与 `AGENTS.md` 体系均未引入 | 电脑版保持简单维护；工具面由 `WorkFileService.toolDefs` / `HarnessTools` 单一事实源提供 |
 
 ---
 

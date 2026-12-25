@@ -33,6 +33,7 @@ import { ToolExecutionGuard } from '../common/ToolExecutionGuard';
 import { ToolSchemaValidator } from '../common/ToolSchemaValidator';
 import { ToolRetryPolicy } from '../common/ToolRetryPolicy';
 import { ToolRegistry } from '../common/ToolRegistry';
+import { AigcMark } from '../common/AigcMark';
 import { PluginToolExecutor, PluginToolResult } from '../common/PluginToolExecutor';
 import { AbortSignal } from '../common/Types';
 
@@ -800,11 +801,15 @@ export class WorkToolRunner {
     if (check !== '') {
       return WorkToolRunner.failMsg(check);
     }
-    // 规整: 缺失 width/height 时自动按 viewBox 补齐(实机栅格引擎必需), 再落盘
+    // 规整: 缺失 width/height 时自动按 viewBox 补齐(栅格引擎必需), 再落盘
     let normalized: string = SvgUtil.normalize(svg, 512);
+    // 仅当用户打开「AI生成标识」时, 才给图片加显式 + 隐式标识:
+    // 右下角 "AI生成" + <metadata id="aigc-mark">; 关闭时原样落盘, 不多写任何字节。
+    let aigcOn: boolean = AigcMark.isEnabled();
+    let marked: string = aigcOn ? AigcMark.stampSvg(normalized, AigcMark.newProduceId()) : normalized;
     let encoder: util.TextEncoder = new util.TextEncoder();
     let saveResult: ToolExecResult = WorkFileService.writeBytesAt(context, convId, rel,
-      encoder.encode(normalized));
+      encoder.encode(marked));
     if (!saveResult.ok) {
       return saveResult;
     }
@@ -831,11 +836,16 @@ export class WorkToolRunner {
     let out: string = '已生成 ' + rel + ' (' + aspectNote + ')' + autoFixed;
     try {
       let png: PptxImagePart = await WorkToolRunner.rasterizeSvgFile(abs, width, dims);
+      // 开关打开时预览 PNG 也写入 AIGC tEXt 块(不可见); 图片右下角可见标识由已带标识的 SVG 栅格化带出。
+      // 关闭时直接写入栅格化后的原始 PNG, 不含任何 AIGC 元数据。
+      let previewData: Uint8Array = aigcOn
+        ? AigcMark.stampPng(png.data, AigcMark.newProduceId())
+        : png.data;
       let previewResult: ToolExecResult = WorkFileService.writeBytesAt(context, convId,
-        previewRel, png.data);
+        previewRel, previewData);
       if (previewResult.ok) {
         out += '\n预览已生成: ' + previewRel + ' (' + png.widthPx.toString() + '×' +
-          png.heightPx.toString() + ' PNG, ' + WorkFileService.formatSize(png.data.length) + ')' +
+          png.heightPx.toString() + ' PNG, ' + WorkFileService.formatSize(previewData.length) + ')' +
           '\n—— 立即用 view_image 查看 ' + previewRel + ' 自检; write_pptx 可直接引用 ' + rel +
           '(自动栅格化), write_docx 引用预览 PNG。';
       } else {

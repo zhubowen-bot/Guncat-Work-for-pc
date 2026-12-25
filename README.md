@@ -15,11 +15,11 @@
 ![Electron](https://img.shields.io/badge/Electron-38-blue)
 ![React](https://img.shields.io/badge/React-19-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
-![version](https://img.shields.io/badge/version-7.3.0-blue)
+![version](https://img.shields.io/badge/version-8.0.0-blue)
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![forms](https://img.shields.io/badge/Agent%20Forms-Intelligent%20UI%20%2B%20Harness-blueviolet)
-![tools](https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%B7%A5%E5%85%B7-46-informational)
-![skills](https://img.shields.io/badge/%E6%8A%80%E8%83%BD-37-informational)
+![tools](https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%B7%A5%E5%85%B7-53-informational)
+![skills](https://img.shields.io/badge/%E6%8A%80%E8%83%BD-47-informational)
 ![shell audit](https://img.shields.io/badge/shell%20audit-163%20rules-red)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![CI](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml/badge.svg)](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml)
@@ -29,11 +29,11 @@
 | 形态          | 对标                                           | 说明                                      |
 | ----------- | -------------------------------------------- | --------------------------------------- |
 | ✦ **交互模式**  | GPT 的 **Intelligent UI**                     | 一句话直出可操作界面，默认零工具调用、一轮渲染，控件取值即时重算；能力调度九档可选（轻简～LLM评估）        |
-| 🛠 **工作模式** | **DeepSeek Harness**（dsh，Codex 式 Agent Loop） | 多轮工具循环 + 每会话独立沙箱工作区 + 46 个内置工具，长程任务自主执行 |
+| 🛠 **工作模式** | **DeepSeek Harness**（dsh，Codex 式 Agent Loop） | 多轮工具循环 + 每会话独立沙箱工作区 + 53 个内置工具，长程任务自主执行 |
 | 聊天模式        | —                                            | 纯对话，不带沙箱工作区                             |
 
 工作模式与交互模式**共用同一套 Agent Loop 与沙箱工作区**，差别在行为纪律与**下发的工具面** ——
-工作模式是「46 个内置工具全量 + 多轮工具循环 + 长程交付」，交互模式只下发 **28 个**
+工作模式是「53 个内置工具全量 + 多轮工具循环 + 长程交付」，交互模式只下发 **28 个**
 （读素材 / 算真实数字 / 核实外部事实 / 出文件）；`goal_*` / `schedule_*` / `subagent` /
 `session_search` / `edit` 等工作模式的长程与维护类工具根本不出现在它的请求里，所以是
 「快车道、一轮直出界面」。交互模式的「能力调度」档位可在这 28 个之上追加
@@ -51,8 +51,9 @@
   横向条 / 饼环 / 径向 / 雷达 / 堆叠条 8 种图表、表格、指标卡、图片墙、选项卡 / 折叠面板 /
   步骤条 / 卡片块，以及整套表单控件）；设置里的「能力调度」提供轻简 / 效率 / 专家 / 经典 /
   论文转换 / 法律检索 / 深度研究 / 信息筛滤 / LLM评估九档，默认轻简直接复用原交互模式提示词，
-  其余档位移植聊天引擎里打磨过的成熟提示词主体并按交互模式做交付形态适配。工作模式把
-  DeepSeek Harness 的核心 Agent Loop 带进桌面端。
+  其余档位移植聊天引擎里打磨过的成熟提示词主体并按交互模式做交付形态适配。每份交互回答底部固定带一条
+  **「一句话总结」**（Summary 组件 + 漏写/截断时从正文首句兜底）；PieChart 新增可选 unit 参数，图例/合计可带单位；
+  雷达图维度名贴顶点、图表与卡片数据文字不再用省略号截断。工作模式把 DeepSeek Harness 的核心 Agent Loop 带进桌面端。
 - **个性化指令**：设置 →「模型与能力」→「个性化指令」集中维护自己的长期偏好（语气、格式、术语、工作习惯等），
   不必每次对话重复交代。每条可选填名称（40 字上限）与正文（8000 字上限，支持 Markdown）；「Markdown 渲染」
   只切换编辑页的原文 / 渲染预览，默认不渲染，落盘的始终是原文。生效范围多选——交互模式、工作模式与
@@ -61,18 +62,50 @@
   段落，每条正文包在 `<personal-instruction>` 标签里，原有前缀逐字节不变、只在结尾追加，指令不变时相邻轮次
   仍可命中 KV 缓存。只作用于主对话（含工作模式上下文压缩后重建的提示词），不注入子代理、标题生成、
   上下文摘要等内部请求，不改变工具面与权限；指令只存本地、不上传不云同步，单条 8000 字、拼进提示词总预算
-  16000 字符，超出按顺序截断并标注。
+  16000 字符，超出按顺序截断并标注。列表每条右侧还可单独**开启/关闭**：关闭后保留内容与生效范围、标注「已关闭」、
+  不再拼进提示词，重新打开后下一次请求恢复生效；新建默认启用、旧存档缺省启用。
 - **三协议接入**：OpenAI Completions（`/chat/completions`）、OpenAI Responses（`/responses`）、
   Anthropic Messages（`/messages`），均支持图片直传；深度思考与联网搜索按各协议显式控制。
 - **内置本地联网搜索**：软件内置、无需手动开关，工作模式与聊天模式都能调用，
   不受制于服务端联网开关。
-- **桌面端直出 Office**：PPT / Word / Excel / SVG 由本地生成器产出，基于 JSON 中间层，
-  文档可**无损读回、算子式编辑**；PDF 与 Office 全部本地解析，**不消耗多模态配额**。
-- **46 个内置工具**：文件增删改查与模式匹配搜索、任务清单、图片查看、网络下载、PDF 解析、
-  Office 读写、数据管道清洗转换与格式互转、命令执行与后台任务，以及基于 `node:vm` 的
-  `run_js` 代码沙箱（不联网、不读写文件系统，**死循环可被引擎硬中断**）。
-- **37 项技能**：5 个主 Skill 路由 + 7 个格式分支 + 25 个领域分支，命中即按需加载；
-  PPT / Word / Excel 三个技能采用「门」式约束，交付前生成可核对的自检报告。
+- **桌面端直出 Office / Office Studio**：PPT / Word / Excel / SVG 可走两条路——
+  **Office Studio**（8.0 同步）：PPT / Word / Excel 技能升级为「写 Python 构建脚本 + 随包 `guncat_office` 设计引擎」，
+  支持自由构图、13 套主题、70 个线性图标、原生动画/Morph/自动播放与程序化动态 GIF、出版物级 Word 版式
+  （封面/真实目录域/分节/页眉页脚/统计卡/三线表/图表/水印/白标）和设计级 Excel（KPI 看板/原生图表/条件格式/
+  数据验证/公式缓存/财务模型），并产出逐页预览、联系表与 QA 报告，交付前由 `select_artifacts` 选定成品；
+  另保留旧版 JSON 中间层生成器（**无损读回、算子式编辑**）作为简单草稿与兼容路径。PDF 与 Office 全部本地解析，
+  **不消耗多模态配额**。
+- **53 个内置工具**：文件增删改查与模式匹配搜索、任务清单、图片查看（本地或公网 URL）、网络下载、PDF 解析、
+  Office 读写、数据管道清洗转换与格式互转、命令执行与后台任务、本机 Python 执行（`run_python`，
+  配合 `guncat_office`）、`select_artifacts` 选定产物卡片、`extract_skill_assets` 释放技能脚本/模板，
+  以及基于 `node:vm` 的 `run_js` 代码沙箱（不联网、不读写文件系统，**死循环可被引擎硬中断**）。
+  工作模式最终回答**不再强制附带 Mermaid 导图与自检报告**（自检只在内部执行）；产物卡片由模型选定，
+  无产物时卡片不出现。只读的 `run_command` 与只读文件工具可同组并发，长任务压缩时保留用户原话并重试超限摘要，
+  工作区根目录的 `AGENTS.md` / `CLAUDE.md` / `GUNCAT.md` 自动作为最新项目指令消息载入（正文上限 24,000 字符/读取 96 KB）。
+- **47 项技能（Skills v2）**：`resources/skills/<id>/` 平铺为可执行 Agent Skills（`SKILL.md` + references + Python 脚本 + 模板资产），
+  按领域分组紧凑目录、按需 `load_skill`（单文件 32,000 / 结果 36,000 字符），需要执行时 `extract_skill_assets` 释放到
+  工作区 `.skills/<id>/` 再用 `run_python` / `run_command` 运行；覆盖办公文档、数据分析与可视化、研究与学术、法律合规、
+  内容营销、设计与前端、商业职场、工程与 AI 等。**电脑端边界**：`run_python` 使用本机 Python 3.10+（随包 `guncat_office`
+  经 `PYTHONPATH` 注入），第三方库（python-pptx / python-docx / openpyxl / XlsxWriter / Pillow / lxml / numpy 等）需本机已安装；
+  缺失时会给出可行动报错或降级到旧 `write_*` 工具，技能文档中的 `shell` 对应电脑版 `run_command`。
+- **文件管理**：侧边栏新增「文件管理」入口（新建会话下方），集中列出各历史对话中已有内容的工作区，支持按全部 / 工作模式 /
+  交互模式 / 聊天筛选与按修改/创建时间、名称排序；逐层浏览目录，文本类预览前 128 KB、常用图片页内预览，其余交系统默认程序；
+  支持上传、新建文件夹、重命名、删除（二次确认）、单文件/文件夹/整工作区 ZIP 导出与「在文件夹中显示」。改动直接作用于该会话
+  真实工作区（含自定义目录），改名/删除后旧路径编辑登记立即失效，返回聊天自动刷新；路径严格限制在工作区根内。
+- **AI生成标识（默认关闭）**：设置 →「系统」→「AI生成标识」总开关默认关闭、升级后也关闭；专属子页可随时开启。关闭时回答/工作模式/
+  交互消息、产物卡片与朗读控制条均无角标，复制回答不追加标记，导出 Word / PowerPoint / Excel / SVG / PNG、Office Studio 产物、
+  工作区 ZIP 与文件导出均不写入任何可见标识或隐式元数据。开启后：回答底部显示「AI生成」角标；复制纯文本末尾追加 `AI生成`、
+  复制 Markdown 追加 `> AI生成`；Word 正文末尾与每页页脚、PowerPoint 每页左下角、Excel 打印页脚、SVG 右下角带可见标识；
+  Word / PowerPoint / Excel 写入 `docProps/custom.xml` 的 `AIGC` 自定义属性，SVG 写 `<metadata id="aigc-mark">`，PNG 预览写 `AIGC` tEXt 块；
+  工作区 ZIP 附 `_AI生成内容标识.txt` 且文本副本带标识（原文件不变）；CSV/JSON 不插入破坏机读结构的标识行。只影响之后新生成/复制/导出的内容，
+  不修改已有文件；电脑版 appId 为 `com.guncat.work`。
+- **更新日志 / 配置指引 / 合规与许可**：设置「系统」分组新增应用内**更新日志**，按固定顺序（从新到旧，含 `7.0.0-alpha` 排在 `7.0.0` 上方）
+  阅读随包历史发布说明；「模型配置」右上角新增 **DeepSeek 配置指引**五步流程（选择方案 → 注册/登录开放平台 → API keys →
+  创建并复制 Key → 粘贴回应用）与开放平台直达按钮；「合规与许可」集中说明 AI 生成内容标识与第三方组件许可。
+- **图片输入优先 Files API**：DeepSeek 官方端点下本地图片与 `view_image` 图片优先上传 Files API 并用 `file_id` 复用，上传失败回退 Base64；
+  `view_image` 支持公网图片 URL 直传服务端；Anthropic / DeepSeek 兼容端点自动携带所需 `anthropic-beta` 头；旧会话历史图片首次请求时
+  一次性迁移且结果随会话保存，后续不改写历史前缀。
+- **设置入口与持久化**：以上开关/偏好均由主进程统一落盘并同步运行态；新版设置分组为「模型与能力」「账户与用量」「语音」「系统」。
 - **原生 Markdown**：代码高亮、表格、任务列表、LaTeX 行内与块级公式、Mermaid 图表
   （导图规范按**桌面宽屏**口径，可横向滚动），深浅色主题自动适配。
 - **附件与导出**：图片 / 文档直传或预解析、文件拖进窗口即导入工作区、导出 Markdown 回答为
@@ -184,7 +217,7 @@ npm run dist       # 产出 release/Guncat Work-<版本>/
 产物：
 
 ```text
-release/Guncat Work-7.3.0/
+release/Guncat Work-8.0.0/
 ├── Guncat Work.exe              ← 双击这个
 ├── create-desktop-shortcut.cmd  ← 想放桌面就双击一次（带应用图标）
 ├── run-compat.cmd               ← 不提权，直接带 --no-sandbox 启动
@@ -212,7 +245,7 @@ release/Guncat Work-7.3.0/
 不想发文件夹、想要一个能直接发给别人的 `.exe`，用安装包：
 
 ```bash
-npm run dist:setup   # 产出 release/Guncat-Work-<版本>-setup.exe（单文件，约 105 MB）
+npm run dist:setup   # 产出 release/Guncat-Work-<版本>-setup.exe（单文件，8.0.0 约 107 MB）
 ```
 
 双击即装。**这是「为所有用户安装」**：默认装到 `C:\Program Files\Guncat Work`，
@@ -286,13 +319,13 @@ background 与 foreground **都指向 `cat_avatar.png`**，所以它才是真正
 | ---- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 类型   | `npm run typecheck`                         | `src/core`（业务内核）+ `src/main` + `src/preload` + `src/renderer`                                                                                                                                                                                                                                                                                                                    |
 | 构建   | `npm run build`                             | main / preload / renderer 三端产物                                                                                                                                                                                                                                                                                                                                                   |
-| 内核   | `npm run smoke:core`                        | **504 项**：智能体加载、45 个工具、37 项技能、沙箱工作区、`run_js` 沙箱、数据管道、持久化、三协议端点、**Office 工具链端到端**（生成→读回→算子编辑）、**技能系统工具**、**交互模式全链路**（解析 / `$绑定`重算 / 动作回传 / 状态尾标记 / 表单打包）、**PDF 解析**（文本 / 搜索 / 页面转图）、**SVG 栅格化**（预览 PNG / docx 与 pptx 引用）、**插件热加载**、**HTTP 读空闲超时**，另含端侧增强 156 项、语音输入 12 项、聊天多轮与界面补助 20 项、运行时快照 10 项、`ask_user_question` 26 项、**命令执行与安全边界 423 项（累计）**、编辑前读取守卫、`@` 文件引用、凭据落盘加密、跨轮上下文 |
-| 渲染   | `npm run smoke:render`                      | **309 项**：用 `react-dom/server` 把一份覆盖主要组件的界面程序渲染成 HTML 并逐项断言（含工作模式与交互模式各自的编排方式、Markdown 的 LaTeX / 代码块 / mermaid 三条链路、工作区面板的上传入口与文件分类图标、输入区的附件入口与插话按钮、侧栏的引擎分组与工作区开关、工具行的 diff / 任务清单卡、任务统计卡与目标卡、产物汇总卡、表格提取面板）                                                                                                                                                                      |
-| 契约   | `npm run smoke:ipc`                         | **504 项**：用 electron 替身把渲染进程会调用的**每个 IPC 通道**真实 invoke 一遍（注册完整性、设置往返、会话生命周期、事件推送、越界与目录穿越拒绝、护栏提示、**命令审批全链路**（弹卡 / 拒绝 / 本次任务全部允许 / auto 档模型审阅 / 四档语义）、**文件收件与工作区上传**、**导出 Word**、**语音转写**、**本地联网搜索**、**配置方案**、**聊天附件**、**定时提醒推进**、**推理强度透传**、**执行中插话**、**任务统计与目标**、**产物汇总**、**表格提取**与模型输出清洗）                                                                                       |
+| 内核   | `npm run smoke:core`                        | **268 项**：智能体加载、53 个工具、47 项技能（Skills v2 目录 / 加载 / 释放 / 预算）、沙箱工作区、`run_js` 沙箱、数据管道、持久化、三协议端点、**Office 工具链端到端**（旧 JSON 层生成→读回→算子编辑）、**交互模式全链路**、**PDF 解析**、**SVG 栅格化**、**插件热加载**、**HTTP 读空闲超时**，以及 **8.0 同步回归**（AIGC 默认关闭 / 开关与 Word/PPT/Excel/SVG/PNG/ZIP 标识、`select_artifacts`、`view_image` 字节 / URL、`ShellCommandPolicy`、`CompactionRetention`、`ProjectInstructions`、`SkillRuntime`、个性化指令逐条开关、Summary / PieChart unit）；另含端侧增强 188 项、语音输入 12 项、聊天多轮与界面补助 22 项、运行时快照 10 项、`ask_user_question` 26 项、**命令执行与安全边界 469 项（累计）**、编辑前读取守卫、`@` 文件引用、凭据落盘加密、跨轮上下文 |
+| 渲染   | `npm run smoke:render`                      | **359 项**：用 `react-dom/server` 把一份覆盖主要组件的界面程序渲染成 HTML 并逐项断言（含工作模式与交互模式各自的编排方式、Markdown 的 LaTeX / 代码块 / mermaid 三条链路、工作区面板的上传入口与文件分类图标、输入区的附件入口与插话按钮、侧栏的引擎分组与工作区开关、工具行的 diff / 任务清单卡、任务统计卡与目标卡、产物汇总卡、表格提取面板、个性化指令与能力调度）。8.0 新增的更新日志 / 配置指引 / 合规许可 / AIGC 角标 / 文件管理 / 一句话总结 / PieChart unit 等由开发期 SSR 断言覆盖（见 CHANGELOG） |
+| 契约   | `npm run smoke:ipc`                         | **576 项**：用 electron 替身把渲染进程会调用的**每个 IPC 通道**真实 invoke 一遍（注册完整性、设置往返、会话生命周期与空草稿复用、**文件管理 11 条通道**（列表 / 目录 / 文本与图片预览 / 新建 / 改名 / 删除 / 上传去重 / 导出取消 / 越界拒绝）、**AIGC 开关运行态与 Python 配置同步**、**个性化指令逐条开关**、**项目指令单文件优先 / 独立消息 / 标签中和**、事件推送、越界与目录穿越拒绝、护栏提示、**命令审批全链路**、**文件收件与工作区上传**、**导出 Word**、**语音转写**、**本地联网搜索**、**配置方案**、**聊天附件**、**定时提醒推进**、**推理强度透传**、**执行中插话**、**任务统计与目标**、**产物汇总**、**表格提取**与模型输出清洗） |
 | 安全语料 | `node scripts/guard-corpus.mjs`             | **43 组断言 / 615 条用例**：117 条硬禁、90 条危险、47 条正常写法，250 条 `^` 转义变体与 111 条「词间插 `^`」变体；并自检六张规则表的每条正则都能被语料叫出来、每条用例真的落到该档                                                                                                                                                                                                                                                                   |
 | 启动   | `npm run smoke:startup`                     | **150 项**（Windows；其他平台 145 项，见下注）：用 electron 替身跑**真实入口** `src/main/index.ts`，断言单实例锁 → whenReady → 建窗口 → 注册 IPC 依次发生，且 **preload 路径与 index.html 都指向真实存在的文件**、数据目录已建、全程无异常；另有任务栏身份、菜单栏、窗口图标、定时提醒推进的拉起与打包脚本的图标写入断言                                                                                                                                                                  |
 | 字符   | `node scripts/check-emoji.mjs src/renderer` | 渲染层不得出现 emoji，也不得出现当图标用的符号（改用 SVG 组件）                                                                                                                                                                                                                                                                                                                                            |
-| 全部   | `npm run smoke`                             | 上面四套冒烟 + 安全语料 + 字符扫描（Windows 上共约 1467 项断言）                                                                                                                                                                                                                                                                                                                                       |
+| 全部   | `npm run smoke`                             | 上面四套冒烟 + 安全语料 + 字符扫描（Windows 上共 **1464 项**断言：43 + 268 + 68 + 359 + 576 + 150） |
 
 `npm run smoke` 把风险最高的内核代码拉到纯 Node 下按真实调用链跑一遍，
 并用 esbuild 施加与 `electron.vite.config.ts` **完全相同**的别名规则 ——
@@ -312,6 +345,15 @@ CI 覆盖类型检查、三端构建与四套冒烟，见 [`.github/workflows/ci
 **打包产物必须在本地跑一次并双击核对** —— 托管 runner 上不适合以窗口方式运行 Electron。
 
 ## 已知环境限制
+
+**Office Studio / `run_python` / 技能脚本需要本机 Python 3.10+**：电脑版不随安装包内置 Python 解释器与第三方库。
+`run_python`（以及 `run_command` 里的 `python3`）会调用本机 `python`（Windows 依次尝试 `python` / `py -3` / `python3`；
+也可用环境变量 `GUNCAT_PYTHON` 指定解释器）。随包 `resources/python/guncat_office` 会经 `PYTHONPATH` 注入，可直接 `import guncat_office`；
+Office Studio 还需要本机已安装 `python-pptx`、`python-docx`、`openpyxl`、`XlsxWriter`、`Pillow`、`lxml`、`numpy` 等库，
+部分技能脚本另需 `pandas` / `matplotlib` / `scipy` / `pypdf` / `reportlab` / `PyYAML` 等。缺解释器或缺库时工具会返回明确的安装提示；
+旧版 `write_docx` / `write_xlsx` / `write_pptx` 与 PDF、Office 读取不受影响，仍可离线使用。Office 预览与图表中文使用本机已装中文字体
+（Windows 通常自带微软雅黑/宋体；Linux 请确保有 CJK 字体），不随包鸿蒙的思源黑体。离线安装依赖可执行
+`python -m pip install python-pptx python-docx openpyxl XlsxWriter Pillow lxml numpy`。
 
 **部分 Windows 开发机上，带沙箱启动的 Electron 无法创建 GPU 子进程**：Chromium 判定
 「GPU process isn't usable」后执行 `LOG(FATAL)` 自杀，退出码 `-2147483645`
@@ -346,7 +388,7 @@ src/
 ├── preload/      # contextBridge 安全桥
 ├── renderer/     # React 界面
 └── ipc/          # 主进程 ↔ 渲染进程的共享契约
-resources/        # 随包资源：agents.json、智能体提示词、技能库
+resources/        # 随包资源：agents.json、提示词、47 支技能库、python/guncat_office 引擎、releases 发布说明、guides 指引图、licenses 许可
 scripts/          # 无头冒烟验证、命令判定语料与打包脚本
 docs/PORTING.md   # 平台适配策略、与鸿蒙版的差异清单
 ```
