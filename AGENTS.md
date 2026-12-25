@@ -16,28 +16,28 @@
 
 对每一条更新先判断，再动手：
 
-| 类别 | 处理 |
-| --- | --- |
-| 纯逻辑、协议、工具、提示词、技能/Office 资源 | 直接移植或整棵复制（.ets→.ts；纯逻辑保持接口一致） |
-| 电脑端技术栈不同的能力（语音、分享、run_python、Python 稳定性等） | **功能对齐、换实现**；把电脑端做不到或需要外部依赖的边界写进 README/交付说明，不要照抄设备端描述 |
-| 电脑版已有等价能力 | 对齐语义/上限即可，不重复造 |
-| 鸿蒙版纯外观设计：卡片白底描边阴影、选项卡外框、图标换系统 SymbolGlyph、侧边栏玻璃/配色、手机竖屏排版规则、图表留缝等样式 | **不同步**。电脑版保持自己的 UI 语言；只做功能对齐 |
-| 鸿蒙性能/原生实现（Python 线程优先级、异步原生、targetSdk 等） | 不同步 |
-| CI / GitHub Actions / Agents 协作流程 / HMOS tooling | 不同步，电脑版保持简单 |
+| 类别                                                                  | 处理                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------ |
+| 纯逻辑、协议、工具、提示词、技能/Office 资源                                          | 直接移植或整棵复制（.ets→.ts；纯逻辑保持接口一致）                          |
+| 电脑端技术栈不同的能力（语音、分享、run_python、Python 稳定性等）                           | **功能对齐、换实现**；把电脑端做不到或需要外部依赖的边界写进 README/交付说明，不要照抄设备端描述 |
+| 电脑版已有等价能力                                                           | 对齐语义/上限即可，不重复造                                         |
+| 鸿蒙版纯外观设计：卡片白底描边阴影、选项卡外框、图标换系统 SymbolGlyph、侧边栏玻璃/配色、手机竖屏排版规则、图表留缝等样式 | **不同步**。电脑版保持自己的 UI 语言；只做功能对齐                          |
+| 鸿蒙性能/原生实现（Python 线程优先级、异步原生、targetSdk 等）                            | 不同步                                                    |
+| CI / GitHub Actions / Agents 协作流程 / HMOS tooling                    | 不同步，电脑版保持简单                                            |
 
 **功能 vs 外观的判断线**：影响用户拿到什么、能操作什么、数据/图表读得对不对的（一句话总结、去掉强制自检报告和 mermaid、文件管理、更新日志、配置指引、逐条开关、图表 unit 参数、文字不被截断等）要同步；只影响「长什么样」的不抄。电脑版自己的界面用电脑版现有组件和 CSS 变量实现。
 
 ### 3. 代码与资源映射（电脑版）
 
-| 鸿蒙上游 | 电脑版 | 注意 |
-| --- | --- | --- |
-| entry/src/main/ets/{common,model,service,export,data} 纯逻辑 | src/core/ 同名文件（.ets→.ts） | @kit.* 由 src/core/platform/kit/ 别名承接；平台补丁见 docs/PORTING.md 第 5 节，同步后要重新施加 |
-| viewmodel/ChatViewModel.ets 的循环/会话/设置运行态 | src/main/session/SessionManager.ts + 相关 core service | 电脑版没有 ViewModel，AI 循环和会话编排都在主进程 |
-| ArkUI pages/、views/ | src/renderer/src/components/ 或直接在 SettingsPage.tsx 做子视图 | 只搬功能；电脑版是整页浮层/React 组件，没有 ArkUI pages/ 路由 |
-| entry/src/main/resources/rawfile/skills/ | resources/skills/（整棵替换） | Skills v2 是平铺 47 支，元数据在 SKILL.md frontmatter，目录由上游 SkillCatalog.ts 生成物提供；旧的两层路由目录直接删掉 |
-| tooling/python/local-pkgs/guncat_office/ | resources/python/guncat_office/ | 只复制纯 Python 源码（排除 __pycache__）；不要复制鸿蒙的 rawfile/python 运行库。resources/ 会被打包脚本整棵复制 |
-| 其它 rawfile/ 资源（提示词、tier、releases、guides、licenses） | resources/ 对应位置 | **releases 必须原样复制上游三端发布说明**（`rawfile/releases/`，从第一个包含电脑版的版本开始），**不要自己写电脑版发布说明** |
-| rawfile/interactive-tier-*.md、各智能体提示词 | resources/ 同名文件 | 只合并功能/丰富度变化；保留电脑版桌面口径，不要把「手机竖屏优先」带回电脑版 |
+| 鸿蒙上游                                                      | 电脑版                                                     | 注意                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| entry/src/main/ets/{common,model,service,export,data} 纯逻辑 | src/core/ 同名文件（.ets→.ts）                                | @kit.* 由 src/core/platform/kit/ 别名承接；平台补丁见 docs/PORTING.md 第 5 节，同步后要重新施加             |
+| viewmodel/ChatViewModel.ets 的循环/会话/设置运行态                  | src/main/session/SessionManager.ts + 相关 core service    | 电脑版没有 ViewModel，AI 循环和会话编排都在主进程                                                       |
+| ArkUI pages/、views/                                       | src/renderer/src/components/ 或直接在 SettingsPage.tsx 做子视图 | 只搬功能；电脑版是整页浮层/React 组件，没有 ArkUI pages/ 路由                                             |
+| entry/src/main/resources/rawfile/skills/                  | resources/skills/（整棵替换）                                 | Skills v2 是平铺 47 支，元数据在 SKILL.md frontmatter，目录由上游 SkillCatalog.ts 生成物提供；旧的两层路由目录直接删掉 |
+| tooling/python/local-pkgs/guncat_office/                  | resources/python/guncat_office/                         | 只复制纯 Python 源码（排除 __pycache__）；不要复制鸿蒙的 rawfile/python 运行库。resources/ 会被打包脚本整棵复制       |
+| 其它 rawfile/ 资源（提示词、tier、releases、guides、licenses）         | resources/ 对应位置                                         | **releases 必须原样复制上游三端发布说明**（`rawfile/releases/`，从第一个包含电脑版的版本开始），**不要自己写电脑版发布说明**      |
+| rawfile/interactive-tier-*.md、各智能体提示词                     | resources/ 同名文件                                         | 只合并功能/丰富度变化；保留电脑版桌面口径，不要把「手机竖屏优先」带回电脑版                                                |
 
 技能/Office 的电脑端事实：run_python 通过**本机 Python** 运行（不是进程内原生 CPython），guncat_office 随包放在 resources/python 并加入 PYTHONPATH；技能文档里的 shell 在电脑版对应 run_command。Office Studio 依赖本机 Python 及第三方库（python-pptx/python-docx/openpyxl/XlsxWriter/Pillow/lxml/numpy 等），缺解释器/缺库时工具要返回可行动错误；旧 write_* 工具保留为兜底。新版本若更新了 guncat_office 或 skills 脚本，整棵覆盖后跑一遍 Office/技能自测。
 
@@ -86,3 +86,23 @@
 - 判定层在 `src/core/service/CommandGuard.ts`，审批链路在 `src/core/service/CommandService.ts`。
 - 改动判定规则后，必须同步在 `scripts/ipc-check.mjs` 补回归用例（判定层 + 集成层各一组），并确保「正常命令不被误伤」。
 - 交付前跑 `npm run typecheck:node` 与 `node --check scripts/ipc-check.mjs`。
+
+汇报与道歉规范
+-------
+
+* 汇报不要惜字如金。完成工作后要讲清楚：改了什么、为什么改、涉及哪些页面或文件、验证结果、还有什么边界或未做项。
+
+* 做错事后道歉不能寥寥数语。要具体承认错在哪里、造成了什么影响、如何补救、当前状态；不要用空泛的一两个字敷衍。
+
+* 发现理解可能有偏差、材料有缺陷、环境或权限有问题等等可能需要用户确认的问题时，先向用户说清楚自己的理解并向用户确认，不要急于动手删改，也不要自己雷霆大思考来猜测用户是怎么想的，直接问用户就好，不要猜测、赌注用户的意图。
+
+过程汇报与决策边界（用户明确要求，长期有效）
+----------------------
+
+* **不许闷头干活到结束才汇报。** 开始动手前说明我准备改什么、不改什么；完成定位或第一批修改后先汇报一次；发现新问题或需要扩大范围时先停下说明并征求同意。用户催快时可以减少低价值的检查与赘述，但不能省掉关键进度、偏差与结果汇报。
+
+* **不要自作主张。** 用户指出 A 问题，就只修 A；不要不经过用户同意就顺手改 B、删除 C、重做 D，你认为必要的，可以向用户汇报并征求用户同意后实施，不能因为我让你不能自作主张，你就躺平，不分享你的意见和看法，也不能不经过用户同意就私自干活。不是限制你做事，而是要求你多和用户沟通，你可以顺手改 B、删除C、重做D，但是需要用户同意。对于审美、文案层级、功能取舍这类没有唯一技术答案的事，不替用户拍板，先说明理解并确认。
+
+* **汇报要具体且诚实。** 不要只报喜、不要用堆砌术语掩盖判断失误；已经验证和尚未验证的要分清。犯错时明确道歉，不辩解、不轻描淡写，不把用户的批评当成压力来源。
+
+* **尊重用户既有规范。** 新改动不得带回用户以前明确删除过的东西；不确定历史时先问，不要从旧页面或旧代码里原样照搬。
