@@ -118,8 +118,7 @@ mode that can run commands must have somewhere for a human to see and approve th
   PNG previews an `AIGC` tEXt chunk (GB 45438-2025 App. E fields; desktop appId `com.guncat.work`); workspace ZIP root gets
   `_AI生成内容标识.txt` with stamped text copies (originals untouched); CSV/JSON are not altered. Only newly generated, copied or
   exported content is affected; existing files are never rewritten.
-- **Update log / Config guide / Compliance & licenses**: Settings → System → **Update log** lists bundled PC release notes in a
-  fixed newest-to-oldest order (including `7.0.0-alpha` above `7.0.0`) and opens each as Markdown; the **DeepSeek configuration
+- **Update log / Config guide / Compliance & licenses**: Settings → System → **Update log** **reuses the HarmonyOS repository's three-platform release notes** (copied verbatim from upstream `rawfile/releases/`; the desktop repo does not author its own release texts). It starts at the first release that includes the desktop (`7.0.0-alpha`) and includes every later three-platform note — even `v8.0.0-preview`, which only ships a HarmonyOS package this time but belongs to the three-platform log; the earlier HarmonyOS-only `6.2.0` / `6.3.0` are excluded. Entries appear in a fixed newest-to-oldest order (including `7.0.0-alpha` above `7.0.0`) and open as Markdown; the **DeepSeek configuration
   guide** at the top-right of Model configuration walks through five steps (pick profile → sign up / sign in → API keys → create &
   copy → paste back) with screenshots and an "Open DeepSeek platform" button; **Compliance & licenses** explains AI marking and
   third-party licences for the desktop build.

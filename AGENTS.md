@@ -36,7 +36,7 @@
 | ArkUI pages/、views/ | src/renderer/src/components/ 或直接在 SettingsPage.tsx 做子视图 | 只搬功能；电脑版是整页浮层/React 组件，没有 ArkUI pages/ 路由 |
 | entry/src/main/resources/rawfile/skills/ | resources/skills/（整棵替换） | Skills v2 是平铺 47 支，元数据在 SKILL.md frontmatter，目录由上游 SkillCatalog.ts 生成物提供；旧的两层路由目录直接删掉 |
 | tooling/python/local-pkgs/guncat_office/ | resources/python/guncat_office/ | 只复制纯 Python 源码（排除 __pycache__）；不要复制鸿蒙的 rawfile/python 运行库。resources/ 会被打包脚本整棵复制 |
-| 其它 rawfile/ 资源（提示词、tier、releases、guides、licenses） | resources/ 对应位置 | 电脑版自己的发布说明放 resources/releases/，不要复制鸿蒙的发布说明 |
+| 其它 rawfile/ 资源（提示词、tier、releases、guides、licenses） | resources/ 对应位置 | **releases 必须原样复制上游三端发布说明**（`rawfile/releases/`，从第一个包含电脑版的版本开始），**不要自己写电脑版发布说明** |
 | rawfile/interactive-tier-*.md、各智能体提示词 | resources/ 同名文件 | 只合并功能/丰富度变化；保留电脑版桌面口径，不要把「手机竖屏优先」带回电脑版 |
 
 技能/Office 的电脑端事实：run_python 通过**本机 Python** 运行（不是进程内原生 CPython），guncat_office 随包放在 resources/python 并加入 PYTHONPATH；技能文档里的 shell 在电脑版对应 run_command。Office Studio 依赖本机 Python 及第三方库（python-pptx/python-docx/openpyxl/XlsxWriter/Pillow/lxml/numpy 等），缺解释器/缺库时工具要返回可行动错误；旧 write_* 工具保留为兜底。新版本若更新了 guncat_office 或 skills 脚本，整棵覆盖后跑一遍 Office/技能自测。
@@ -44,7 +44,11 @@
 ### 4. 版本号与发布材料必须同发
 
 - 电脑版版本号同步到上游目标版本：package.json、package-lock.json、src/core/common/Constants.ts 的 APP_VERSION、README.md / README_EN.md 的徽章与版本行、installer/src/shell.xaml 的默认版本、scripts/electron-stub.ts。
-- CHANGELOG.md 写**电脑版自己**的 X.Y.Z 小节（写实际同步/适配/未同步的项，不要把鸿蒙 UI/性能改动或未实现的能力写成已有）；resources/releases/vX.Y.Z.md 与 src/core/common/ReleaseNotes.ts（固定顺序，从新到旧，不自动排序）同步。
+- CHANGELOG.md 写**电脑版自己**的 X.Y.Z 小节（写实际同步/适配/未同步的项，不要把鸿蒙 UI/性能改动或未实现的能力写成已有）；这是仓库的 CHANGELOG，**不是应用内更新日志**。
+- **应用内「更新日志」/发布说明（硬约定）**：电脑版**不自写**任何 release 文本。统一复用鸿蒙版 `entry/src/main/resources/rawfile/releases/` 里的三端发布说明：
+  - 起点是**第一个包含电脑版的版本**（`7.0.0-alpha`，适用平台 HarmonyOS · Windows）；更早的 `6.2.0` / `6.3.0` 只有鸿蒙版，不收录。
+  - 起点之后**全部收录**，不要按「电脑版当前发没发安装包」过滤；例如 `v8.0.0-preview.md` 虽然本次只有鸿蒙版发布包（Windows / Android 尚在开发中），但它是三端发布说明序列的一部分、正文表格也标了三端，照样原样收录。
+  - 实现：把上游 `rawfile/releases/` 中对应文件**原样复制**到 `resources/releases/`（不要改正文、不要从电脑版 CHANGELOG 自行摘写/重写）；`src/core/common/ReleaseNotes.ts` 只维护固定顺序索引（从新到旧、不自动排序，`7.0.0-alpha` 排在 `7.0.0` 上方）与列表用摘要/日期，标题、顺序、文件与上游保持一致。同步时整份覆盖 `resources/releases/` 并按上游 `ReleaseNotes.ts` 顺序更新索引即可。
 - 版本号对齐的终点是：跨端能同发相同版本号（如 8.0.0），且电脑版文档不误导用户以为 UI 长相/平台能力与鸿蒙完全一致。
 
 ### 5. 验证、打包、提交

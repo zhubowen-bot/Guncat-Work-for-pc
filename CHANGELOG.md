@@ -14,7 +14,7 @@
 
 ### 设置：「系统」分组、更新日志、配置指引与合规许可
 
-- **更新日志**：设置新增「系统」分组与独立「更新日志」页，集中展示随应用打包的电脑版历史版本发布说明（资源位于 `resources/releases/`）。版本列表由 `ReleaseNotes.ts` 固定顺序维护（从新到旧，不按文件名/版本号/日期自动排序，`7.0.0-alpha` 排在 `7.0.0` 上方），点任一版本可阅读完整 Markdown 并返回列表；列表不按当前应用版本过滤，包含全部随包发布说明。
+- **更新日志**：设置新增「系统」分组与独立「更新日志」页，**统一复用鸿蒙版的三端发布说明**（原样取自上游 `entry/src/main/resources/rawfile/releases/`，随包放 `resources/releases/`，不自写电脑版 release 文本）。收录**起点为第一个包含电脑版的版本 `7.0.0-alpha`**（适用平台 HarmonyOS · Windows；更早的 `6.2.0` / `6.3.0` 仅鸿蒙版，不收入），之后全部收录：`v8.0.0-preview`、`v7.3.0`、`v7.2.0`、`v7.1.0`、`v7.0.0-alpha`、`v7.0.0`。其中 `v8.0.0-preview` 本次仅发布鸿蒙版包（Windows / Android 尚在开发中），但属于三端发布说明序列且正文表格已列三端，照常收录。列表由 `ReleaseNotes.ts` 固定顺序维护（从新到旧，不按文件名/版本号/日期自动排序，`7.0.0-alpha` 排在 `7.0.0` 上方），点任一版本可阅读完整 Markdown 并返回列表。
 - **DeepSeek 配置指引**：设置 →「模型与能力」→「模型配置」右上角新增「配置指引」，五步说明：选择 DeepSeek 方案 → 注册或登录开放平台 → 进入 API keys → 创建并复制 Key → 粘贴回应用；附关键步骤截图（应用内截图为示意，电脑版入口布局略有不同，已标注）与「打开 DeepSeek 开放平台」按钮（系统浏览器打开，白名单 https）。同时说明密钥只显示一次、只保存在本机、更换时直接覆盖旧值。
 - **合规与许可**：设置 →「系统」→「合规与许可」集中展示电脑版 AI 生成内容标识说明与第三方组件许可（Electron/React 等运行时与界面组件、Office Studio 依赖、上游动效参考的 MIT 许可原文随包位于 `resources/licenses/`）；文案按电脑版事实改写，不含鸿蒙/华为应用市场专属内容。
 
@@ -99,7 +99,7 @@
 | 文件管理目录上限 | 单次列表 400 项 | 单层最多 1000 项（超出标注截断）；预览文本上限同为 128 KB、常用图片页内预览 |
 | Python 执行稳定性 | 异步原生调用、降低线程优先级、分块释放运行库、超时中断循环等 | 不同步（电脑版本机子进程实现，不存在鸿蒙主线程阻塞问题） |
 | 系统兼容性 | targetSdkVersion 26.0.0 | 不适用（Windows 桌面安装包）；电脑版版本号同为 8.0.0 |
-| 更新日志内容 | 鸿蒙版发布说明（含华为应用市场等） | 电脑版自己的发布说明 `resources/releases/`（从电脑版 CHANGELOG 同步），不复制鸿蒙发布说明 |
+| 更新日志内容 | 鸿蒙版三端发布说明（`rawfile/releases/`） | **原样复用上游三端发布说明**（从第一个包含电脑版的版本 `7.0.0-alpha` 起收录，含仅鸿蒙发预览包的 `v8.0.0-preview`）；只维护 `ReleaseNotes.ts` 顺序索引与展示摘要，**不自写电脑版发布说明** |
 | 合规材料/许可 | 华为应用市场 AI 标识材料、Apache-2.0-NC 等 | 保留电脑版 Apache-2.0 许可与应用内「合规与许可」说明；不复制鸿蒙市场材料 |
 | CI / GitHub Actions / Agents / tooling | 复杂协作与校验流水线 | 不引入；电脑版保持简单维护，同步经验记录在 `AGENTS.md` |
 
@@ -109,11 +109,11 @@
 - `npm run smoke` 全过（exit 0）：安全语料 `guard-corpus` **43 项**；`run-smoke` **268 项**（含 8.0 同步回归：AIGC 默认关闭 / 开启后的纯文本、Markdown、HTML、SVG、PNG、Word 与工作区 ZIP 标识；`select_artifacts` 数组 / JSON / 去重 / 缺失 / 目录 / 空清单 / meta；`view_image` 字节与 URL；`ShellCommandPolicy`；`CompactionRetention`；`ProjectInstructions`；`SkillRuntime` 预算与释放路径；47 支目录；个性化指令逐条开关；Summary 兜底与 PieChart unit）；`usage-check` **68 项**；`render-check` **359 项**；`ipc-check` **576 项**（含文件管理 11 条通道的真实 IPC、AIGC 开关与 Python 配置同步、个性化指令逐条开关、项目指令新语义）；`startup-check` **150 项**；`check-emoji` 通过。Windows 上合计 **1464 项**。
 - 开发期针对性校验（脚本位于已 gitignore 的 `.tmp/`，未入库）：core-base 282 项；core-tools 187 项；skills-office 97 项（含本机 Python 经 `guncat_office` 实际生成 PPT / Word / Excel、预览与 AIGC 开关，以及 47 支技能资源全量 extract）；interactive-ui 69 项；files-manager 378 + 30 + 35 + 40 项；settings 64 项；core-loop 64 + 38 项。以上全部通过。
 - 真机窗口/交互观感未自动化：Electron GUI 的开关落盘、系统剪贴板、外链调起系统浏览器、`app://` 发布说明与指引图读取，以及 8.0 新界面在真实窗口内的排版，建议安装后人工过一遍。
-- `npm run dist:setup` 重新打包成功：`release/Guncat-Work-8.0.0-setup.exe`（**107.1 MB**；其中应用载荷 105.8 MB，解压后 394.3 MB，924 个文件，版本信息 8.0.0.0）。已核对产物内 `resources/resources` 含 47 支技能、`python/guncat_office` 12 个源文件、6 篇发布说明、5 张指引截图与 3 份许可文本。
+- `npm run dist:setup` 重新打包成功：`release/Guncat-Work-8.0.0-setup.exe`（**107.1 MB**；其中应用载荷 105.8 MB，解压后 394.3 MB，924 个文件，版本信息 8.0.0.0）。已核对产物内 `resources/resources` 含 47 支技能、`python/guncat_office` 12 个源文件、**6 篇上游三端发布说明原件**（`v8.0.0-preview` / `v7.3.0` / `v7.2.0` / `v7.1.0` / `v7.0.0-alpha` / `v7.0.0`，与上游 `rawfile/releases/` 逐字节一致）、5 张指引截图与 3 份许可文本。
 
 ### 版本号
 
-- 应用内版本号升至 `8.0.0`（与鸿蒙版同发）：`package.json` / `package-lock.json`、`Constants.APP_VERSION`、`README.md` / `README_EN.md` 徽章与版本行、安装程序界面默认版本、`scripts/electron-stub.ts`，以及 `resources/releases/v8.0.0.md`、`ReleaseNotes.ts` 同步更新。
+- 应用内版本号升至 `8.0.0`（与鸿蒙版同发）：`package.json` / `package-lock.json`、`Constants.APP_VERSION`、`README.md` / `README_EN.md` 徽章与版本行、安装程序界面默认版本、`scripts/electron-stub.ts`，以及 `resources/releases/`（上游三端发布说明，含 `v8.0.0-preview.md`）、`ReleaseNotes.ts` 同步更新。
 ## 7.3.0（2026-11-09）
 
 ### 个性化指令：按生效范围拼进系统提示词

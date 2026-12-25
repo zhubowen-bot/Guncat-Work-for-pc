@@ -31,7 +31,7 @@
 
 | 能力（鸿蒙 8.0） | 电脑版落点 | 适配 / 差异 |
 | --- | --- | --- |
-| 更新日志（`ReleaseNotesPage` + `rawfile/releases`） | `common/ReleaseNotes.ts` + `Resources/releases/` + `ReleaseNotesPanel.tsx`（设置「系统」内子视图） | 发布说明是**电脑版自己的**历史 CHANGELOG 摘要，不复制鸿蒙发布说明；顺序固定、不排序；通过 `app://guncat/res/` 读取 |
+| 更新日志（`ReleaseNotesPage` + `rawfile/releases`） | `common/ReleaseNotes.ts` + `resources/releases/` + `ReleaseNotesPanel.tsx`（设置「系统」内子视图） | **原样复用上游 `rawfile/releases/` 的三端发布说明**，不自写电脑版 release 文本；从第一个包含电脑版的版本 `v7.0.0-alpha` 起收录（`v8.0.0-preview` 虽仅鸿蒙发布包但属三端日志，照常收录）；顺序固定、不排序；通过 `app://guncat/res/` 读取 |
 | AI生成标识开关（默认关闭） | `common/AigcMark.ts`、`DocxBuilder/PptxBuilder/XlsxBuilder`、`WorkToolRunner`、`WorkFileService` ZIP/导出、`SessionManager` 运行态、`PythonService` 注入 `GUNCAT_AIGC_MARK`、`guncat_office.core`；渲染层 `AigcBadge.tsx`、`MessageView/Timeline/WorkArtifactsCard/SpeechBar` 与复制前 stamp | 标识身份改为电脑版 appId `com.guncat.work`；渲染层与主进程各自打包，复制时按设置值临时开启 `AigcMark` 后恢复；默认关闭时所有导出/打包字节与旧版等价（有回归） |
 | 图片优先 Files API / 网络 URL 直传 | `LLMProtocol.supportsFilesApi`、`DataUrl.ts`、`Utils.dataUrlToArrayBuffer`、`AgentLoopService`、`ChatService`、`SessionManager`、`WorkFileService.view_image` | 本地图片不再预编码 dataUrl，改返回原始字节；DeepSeek 官方域优先上传、失败回退 Base64；`Attachment.fileUploadTried` 持久化迁移结果；`view_image(url)` 不下载不上传 |
 | Skills v2（47 支平铺、可执行脚本/模板） | `resources/skills/` 整棵替换、`SkillCatalog.ts`（上游生成物直拷）、`SkillRuntime.ts`、`SkillDirectoryFormatter.ts`、`WorkSkillService.ts` 重写、`extract_skill_assets`（`WorkFileService`） | 资源路径 rawfile→`resources/`；`load_skill` 单文件 32k / 结果 36k；技能文档中的 `shell` 映射为电脑版 `run_command`；20 篇 SKILL.md + 3 篇 studio-api.md 做了桌面运行事实适配（见 5.5） |
@@ -376,7 +376,8 @@ ArkTS 与 TS 在空值上语义不同（ArkTS 的 `Object` 接受 `null`），
 | `core/common/WorkArtifacts.ts` | 显式 `select_artifacts` 清单优先；`meta`/`argsJson` 解析、路径归一化、`[]` 隐藏、最后成功调用生效、失败/执行中忽略、无记录回退旧写文件汇总；选中的新产物（如 `run_python` 生成）可展示 | 上游逻辑完整移植并增强容错 |
 | `core/common/GuncatUi{Summary,Library,Prompt,Paint}.ts` + `guncat-ui/*` | 新增 `Summary` 组件与兜底（`GuncatUiSummary`）、PieChart 可选 `unit`（`UiPieLegend`）、雷达标签 `UiChartGeom.radarLabelBoxes`；PC 保留自身控件/卡片样式与饼图图例在环下的版式；**不引入**手机竖屏排版段、白底阴影、选项卡外框、表格/卡片双列布局、系统图标替换、柱图留缝；新增桌面版排版与可读性提示 | 电脑版交互 UI 有独立设计语言，只同步功能与数据可读性 |
 | `renderer/` 设置与标识 | 新增 `ReleaseNotesPanel`、`DeepSeekGuidePanel`、`LegalPanel`、`AigcBadge`、`FileManager`；`SettingsPage` 增「系统」分组；`main.tsx` 在 `styles.css` 之后加载 `settings-pages.css`（覆盖依赖源码顺序）；AIGC 角标/复制只标模型回答与生成物，代码/路径/用户消息不标；`PersonalInstructionsPanel` 行内开关 | 电脑版是整页浮层 + React 组件，无 ArkUI 路由/系统分享/Preview Kit；不抄鸿蒙视觉 |
-| `common/ReleaseNotes.ts`、`common/LegalDocuments.ts`、`resources/releases/`、`guides/deepseek/` | 电脑版自己的发布说明索引（8.0.0/7.3.0/7.2.0/7.1.0/7.0.0-alpha/7.0.0）与合规文案；截图来自上游并标注「示意图，电脑版入口布局略有不同」；许可原文复制到 `resources/licenses/`（含 `guncat_office-THIRD_PARTY_NOTICES.md`） | 不能把鸿蒙发布说明/华为应用市场材料当作电脑版说明；许可清单写电脑版事实 |
+| `common/ReleaseNotes.ts`、`resources/releases/` | **原样复制上游三端发布说明**（起点为第一个包含电脑版的 `7.0.0-alpha`，之后含 `8.0.0-preview` 全部收录；`v6.2.0`/`v6.3.0` 仅鸿蒙版不收录）；`ReleaseNotes.ts` 只维护固定顺序索引与展示摘要/日期，标题/顺序与上游一致，正文不改写；**不要从电脑版 CHANGELOG 自写发布说明** | 电脑版应用内更新日志是三端统一日志的复用，不是独立维护的第二份 release |
+| `common/LegalDocuments.ts`、`resources/guides/deepseek/`、`resources/licenses/` | 合规文案按电脑版事实重写；指引截图来自上游并标注「示意图，电脑版入口布局略有不同」；许可原文复制到 `resources/licenses/`（含 `guncat_office-THIRD_PARTY_NOTICES.md`） | 不能把华为应用市场专属材料当作电脑版合规说明；许可清单写电脑版事实 |
 | 未移植 | 上游 `model/ToolCatalog.ts`（设置内只读工具目录）电脑版无对应页面/引用，未创建；`rawfile/玩转应用`、`rawfile/python` 133MB 运行库、`docs/合规`、`.github` 工作流、`tooling/` 复杂校验与 `AGENTS.md` 体系均未引入 | 电脑版保持简单维护；工具面由 `WorkFileService.toolDefs` / `HarnessTools` 单一事实源提供 |
 
 ---

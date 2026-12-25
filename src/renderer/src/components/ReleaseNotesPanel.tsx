@@ -121,7 +121,7 @@ export function ReleaseNotesPanel(props: ReleaseNotesPanelProps = {}) {
             </span>
             <div className="settings-release__hero-copy">
               <h3>更新日志</h3>
-              <p>电脑版各版本发布说明按从新到旧排列；点开任意版本可在应用内阅读全文。</p>
+              <p>各版本发布说明按从新到旧排列；内容统一取自鸿蒙版三端发布说明，自首个包含电脑版的版本开始收录。点开任意版本可在应用内阅读全文。</p>
             </div>
           </div>
         </section>
