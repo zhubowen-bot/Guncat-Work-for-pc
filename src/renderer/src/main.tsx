@@ -7,6 +7,8 @@ import 'katex/dist/katex.min.css'
 // 必须在 styles.css 之后导入：其中对 .settings-personal__row / .settings-nav__item 的覆盖
 // 依赖源码顺序压在 styles.css 的旧规则之上（组件内提前 import 会被 styles.css 反超）。
 import './settings-pages.css'
+// 9.0 Codex 风格新界面（cx- 前缀）
+import './codex.css'
 import { reportStage, describeError } from './bootReport'
 
 // 启动诊断的第一层：脚本级异常。

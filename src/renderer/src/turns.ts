@@ -1,7 +1,7 @@
-// 消息 → 回合（turn）的重组，以及工具行/统计的展示纯函数。
+// 消息 -> 回合（turn）的重组，以及工具行/统计的展示纯函数。
 //
 // 为什么要在渲染层重组（对齐鸿蒙原版 ChatPage.buildWorkTimeline 的注释）：
-//   Agent Loop 的既定结构就是「一个用户请求 → 若干条 assistant 消息」，
+//   Agent Loop 的既定结构就是「一个用户请求 -> 若干条 assistant 消息」，
 //   每条 assistant 带自己的 toolCalls。下一轮请求的历史由 messages 重建，
 //   把多轮并成一条会让模型看到「一条 assistant 同时调了所有工具」，时序错乱。
 //   所以**数据保持原样，只在渲染层归组**：一个用户请求下的多轮工具/回复是同一个视觉整体。
@@ -133,7 +133,7 @@ export function formatDuration(ms: number): string {
 
 // ===== 工具行 =====
 
-/** 工具名 → 短标题（逐字取自原版 WorkStepFormat.displayName） */
+/** 工具名 -> 短标题（逐字取自原版 WorkStepFormat.displayName） */
 export function toolDisplayName(toolName: string): string {
   switch (toolName) {
     case 'read_file':

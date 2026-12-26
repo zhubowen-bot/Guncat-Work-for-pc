@@ -9,6 +9,10 @@ import type {
   AppSettingsDto,
   ChatRegenerateRequest,
   ChatSendRequest,
+  CodexAnswerApprovalRequest,
+  CodexSendRequest,
+  CodexSettingsDto,
+  CodexStatusDto,
   ConversationDto,
   ConversationSummaryDto,
   GuncatEvent,
@@ -53,7 +57,24 @@ const api = {
       ipcRenderer.invoke(INVOKE.settingsSaveString, key, value),
     /** 本地联网搜索的引擎目录（渲染层据此渲染选项） */
     searchEngines: (): Promise<import('../ipc/contract').SearchEngineDto[]> =>
-      ipcRenderer.invoke(INVOKE.settingsSearchEngines)
+      ipcRenderer.invoke(INVOKE.settingsSearchEngines),
+    /** Codex 引擎设置（9.0）：供应商方案 / 模型与高级参数 / 能力调度 / 表格识别等 */
+    loadCodex: (): Promise<CodexSettingsDto> => ipcRenderer.invoke(INVOKE.settingsLoadCodex),
+    saveCodex: (dto: CodexSettingsDto): Promise<CodexSettingsDto> =>
+      ipcRenderer.invoke(INVOKE.settingsSaveCodex, dto)
+  },
+
+  /** Codex 引擎（9.0）：内置 app-server 的会话、审批与运行状态 */
+  codex: {
+    status: (): Promise<CodexStatusDto> => ipcRenderer.invoke(INVOKE.codexStatus),
+    restart: (): Promise<CodexStatusDto> => ipcRenderer.invoke(INVOKE.codexRestart),
+    send: (request: CodexSendRequest): Promise<void> =>
+      ipcRenderer.invoke(INVOKE.codexSend, request),
+    abort: (conversationId: string): Promise<void> =>
+      ipcRenderer.invoke(INVOKE.codexAbort, conversationId),
+    answerApproval: (request: CodexAnswerApprovalRequest): Promise<boolean> =>
+      ipcRenderer.invoke(INVOKE.codexAnswerApproval, request),
+    pickImages: (): Promise<string[]> => ipcRenderer.invoke(INVOKE.codexPickImages)
   },
 
   /** 用量与成本（本地统计；页面打开时才读快照，不做后台轮询） */

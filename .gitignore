@@ -18,6 +18,11 @@ logs/
 npm-debug.log*
 pnpm-debug.log*
 
+# 内置 Codex CLI 二进制（约 490MB，不入库；用 npm run fetch:codex 获取）
+resources/codex/bin/
+resources/codex/codex-resources/
+resources/codex/codex-path/
+
 # runtime data / sandbox workspaces
 .guncat-data/
 workspaces/

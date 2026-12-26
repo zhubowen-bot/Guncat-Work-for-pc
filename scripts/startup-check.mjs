@@ -826,9 +826,57 @@ if (failed > 0) {
 for (const u of uncaught) {
   console.log(`\n未捕获异常：\n${u}`)
 }
+// 停掉三次启动各自创建的 Codex app-server 子进程（否则它们占着临时 CODEX_HOME）
+try {
+  stub.shutdownActiveSession?.()
+  stub2.shutdownActiveSession?.()
+  stub3.shutdownActiveSession?.()
+} catch {
+  // 忽略
+}
+// 稳健清理临时目录：Codex 在 CODEX_HOME/.tmp/plugins 里会留下只读的 git pack 文件，
+// Windows 上直接 rmSync 会 EPERM —— 先清掉只读位再删，并短重试等待句柄释放。
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+function clearReadOnly(dir) {
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        clearReadOnly(full)
+      } else {
+        try {
+          fs.chmodSync(full, 0o666)
+        } catch {
+          // 忽略
+        }
+      }
+    }
+  } catch {
+    // 忽略
+  }
+}
+function rmTree(target) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      fs.rmSync(target, { recursive: true, force: true })
+      return
+    } catch {
+      clearReadOnly(target)
+      sleepSync(200)
+    }
+  }
+  try {
+    clearReadOnly(target)
+    fs.rmSync(target, { recursive: true, force: true })
+  } catch (e) {
+    console.log(`  （清理临时目录失败，忽略：${path.basename(target)}）`)
+  }
+}
 // 清掉检查用的临时产物，避免混进打包结果
-fs.rmSync(checkDir, { recursive: true, force: true })
-fs.rmSync(dataRoot, { recursive: true, force: true })
-fs.rmSync(dataRoot2, { recursive: true, force: true })
-fs.rmSync(dataRoot3, { recursive: true, force: true })
+rmTree(checkDir)
+rmTree(dataRoot)
+rmTree(dataRoot2)
+rmTree(dataRoot3)
 process.exitCode = failed === 0 ? 0 : 1

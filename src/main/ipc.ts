@@ -584,6 +584,24 @@ export function registerIpcHandlers(session: SessionManager): void {
   })
 
   // ===== 应用信息 =====
+  // ===== Codex 引擎（9.0） =====
+  ipcMain.handle(INVOKE.settingsLoadCodex, async () => session.loadCodexSettings())
+  ipcMain.handle(INVOKE.settingsSaveCodex, async (_e, dto) => session.saveCodexSettings(dto))
+  ipcMain.handle(INVOKE.codexStatus, async () => session.codexStatus())
+  ipcMain.handle(INVOKE.codexRestart, async () => session.restartCodex())
+  ipcMain.handle(INVOKE.codexSend, async (_e, request) => session.codexSend(request))
+  ipcMain.handle(INVOKE.codexAbort, async (_e, conversationId: string) => session.codexAbort(conversationId))
+  ipcMain.handle(INVOKE.codexAnswerApproval, async (_e, request) => session.codexAnswerApproval(request))
+  ipcMain.handle(INVOKE.codexPickImages, async (): Promise<string[]> => {
+    const window = getMainWindow()
+    const result = await dialog.showOpenDialog(window ?? undefined!, {
+      title: '选择图片',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+    })
+    return result.canceled ? [] : result.filePaths
+  })
+
   ipcMain.handle(INVOKE.appInfo, async (): Promise<AppInfoDto> => {
     return {
       version: app.getVersion(),

@@ -8,6 +8,49 @@
 
 ---
 
+## 9.0.0（2026-12-27）
+
+> 引擎换代说明：本版把电脑版内部自研 Agent 引擎整体换成**内置 Codex CLI**（官方 `@openai/codex@0.180.0`，`codex app-server` stdio JSON-RPC），不是鸿蒙版同步。保留的产品功能：**交互模式**（`guncat-ui` 界面语言 + 能力调度九档）、**工作模式**、**表格识别**，以及工作区/文件管理、用量与成本、更新日志、合规许可、AI 生成标识、语音组件；其余旧能力按「Codex 原生接管 + 仅保留 Office Studio」处理。
+
+### 内置 Codex 引擎
+
+- **随包内置**：`resources/codex/` 放入官方 Codex CLI 0.180.0（win32-x64，约 490MB；`bin/codex.exe` + `codex-resources` + `codex-path` + `codex-package.json` + Apache-2.0 LICENSE），安装包整棵复制 `resources/`。大文件不入库（`.gitignore`），可用 `npm run fetch:codex` 重新获取。开发态提示：仓库目录若带 Codex 桌面版写入的 Low Mandatory Level 标签会导致内置 exe 的 SQLite 报 code 14，`fetch:codex` 会自动把 `resources/codex` 设为 Medium 完整性标签。
+- **主进程接入**（`src/main/codex/`）：`CodexAppServer`（行分隔 JSON-RPC 客户端：initialize / thread / turn / 审批 / 中断）、`CodexService`（会话 ↔ Codex thread 映射：`thread/start`、`thread/resume`、`turn/start`、`turn/steer`、`turn/interrupt`；把 `item/agentMessage/delta`、推理摘要、命令输出增量、`turn/completed`、token 用量与 `item/commandExecution|fileChange/requestApproval` / `requestUserInput` 归一成界面事件与审批卡片）。
+- **独立 CODEX_HOME**：`<应用数据目录>/codex`，每次保存设置重写 `config.toml`（`model_provider = "guncat"`、`wire_api = "responses"`、`requires_openai_auth = true`、`model_catalog_json`、审批/沙箱/联网搜索）、`auth.json`（`OPENAI_API_KEY`）、`guncat-model-catalog.json`（按预设模型元数据生成上下文窗口/推理档位/输入模态）与 `AGENTS.md`（个性化指令）；不读取 `~/.codex`、不做 Codex 账号登录。`thread/start` 通过 config 覆盖注入每会话独立的本地 MCP 地址与联网搜索模式。
+- **会话持久化**：`Conversation` 新增 `codexThreadId` / `codexThreadSig`，`Message` 新增 `codexItemsJson`；重启或 app-server 重启后按 threadId `thread/resume` 恢复上下文，失败时自动新建线程。
+
+### 供应商与模型：多供应商预置 + 自定义 API（参考 cc-switch）
+
+- **预置表**（`src/core/model/CodexPresets.ts`，117 个）：从 CC Switch 的 Codex 预设中筛出原生 `/responses` 可直连的服务商（DeepSeek、Kimi、火山 Agent/Coding Plan、Volcengine Doubao、智谱 GLM、千问 AI 平台/QwenCloud、腾讯混元、StepFun、MiniMax、xAI、Ollama Cloud、LM Studio、OpenAI API 等国内外官方与聚合站），每个带默认模型与模型元数据；只保留 `wire_api = "responses"` 直连项，不引入需要本地代理转换的 chat 预设。
+- **设置页「供应商与模型」**：多方案（`presetId` + Base URL + API Key + 模型列表/当前模型）快捷填写与切换；点预置即生成方案草稿、补 Key 保存即可；支持自定义 Endpoint、搜索/分类筛选、删除方案；密钥只写本机应用数据目录的独立 CODEX_HOME。
+- **高级参数与安全**：工作模式默认推理强度、Codex `approval_policy`（按需/严格/从不审批）、`sandbox_mode`（工作区可写/只读/完全权限）、`web_search`（实时/缓存/关闭）。这些参数按轮次传参或写 `config.toml`；仅供应商端点/Key、沙箱、联网搜索变化才重启 app-server（模型/推理/审批按轮下发，档位/表格识别/个性化指令不重启进程）。
+- **移除旧方案**：三协议 API 配置与高级模型参数（temperature/topP/maxTokens）、旧 API 方案迁移界面、本地联网搜索配置、多模态解析 API 设置不再出现在设置页；旧的 IPC 与核心模块保留在代码中仅供历史回归/兼容，不生效于新主界面。
+
+### 保留并适配的功能
+
+- **工作模式**：Codex 原生工具循环（shell / apply_patch / web_search / update_plan / MCP）在会话工作区 cwd 运行；`guncat.run_python` 通过本地 Streamable HTTP MCP 桥（`src/main/codex/GuncatMcpServer.ts`，监听 127.0.0.1，按会话路径暴露工具）提供 **Office Studio**：沿用 `PythonService`（本机 Python 3.10+、`resources/python` 注入 PYTHONPATH、`guncat_office` 4.0、AIGC 环境变量、超时/截断）；`docx`/`ppt`/`xlsx` 三支技能复制进 `CODEX_HOME/skills` 供 Codex 自动发现。其余旧工具（45 工具链、子代理、命令守卫、技能库其余 44 支等）不再接入新引擎。
+- **交互模式**：Codex 线程以 `developerInstructions` 注入 `src/core/codex/CodexInteractivePrompt.ts` 组装的提示词 —— 复用原档位声明、`guncat-ui` 界面语言契约（PREAMBLE/SYNTAX/组件库/丰富度/交互闭环/示例/反例）、档位主体 md、真实数据纪律与职责，把「工作区/可用工具」两段替换成 Codex 口径，并附「旧工具名 → Codex 能力」适配说明；九档能力调度与档位推荐推理强度保留（off → Codex `none`）。输出仍由原 78 组件渲染器（`GuncatUiBlock`）渲染成可交互界面，控件状态尾标记回写照旧。
+- **聊天模式**：移除（agents.json 智能体与三协议聊天循环不再出现在界面；相关旧代码保留未接入）。
+- **表格识别**：`TableOcrService` 与对话框保留，配置迁到「设置 → 表格识别」（baseUrl/apiKey/模型/可选模型列表，当前方案 → 可选列表），仍走独立 OpenAI 兼容 `/chat/completions` 视觉模型，不经过 Codex。
+- **工作区与文件管理**：工作区面板/整页文件管理器/IPC 沿用；工作区面板的旧「命令审批档位」选择器隐藏（改由 Codex 审批策略与审批卡片）；拖拽文件统一导入工作区。
+- **用量与成本**：Codex `thread/tokenUsage/updated` 的每轮 token 用量经 `SessionManager.recordCodexUsage` 记入原 `UsageService` 账本；DeepSeek 按原价目表计价，其余服务商以 token 统计为主（未计价计入 unpriced）；原 DeepSeek 余额卡与旧账本数据保留。
+- **其他保留**：AI 生成标识开关与导出标记、更新日志（三端发布说明）、合规与许可、自动朗读/语音组件、个性化指令（改为写入 `CODEX_HOME/AGENTS.md`）。
+
+### 主界面与设置重做（Codex 风格）
+
+- **主界面**：新侧栏（品牌 + 交互/工作模式切换 + 新对话 + 会话列表（删除/当前高亮）+ 表格识别/文件管理/用量与成本/设置入口）；顶栏（标题 + 模式标签 + 供应商 + 工作区开关 + Codex 状态错误条）；对话流（用户气泡、推理折叠「思考过程」、时间线卡片：运行命令/修改文件（diff）/工具调用/联网搜索/计划/出错、打字指示、复制/AI 生成角标、空态建议、审批卡片）；输入区（图片附件、模型下拉、推理强度、审批策略、联网开关、能力调度档位、发送/停止、运行中插话）。
+- **设置页**：分类为 引擎（供应商与模型 / 高级参数与安全 / 个性化指令 / 能力调度）、工具（表格识别 / 语音 / AI生成标识）、关于（Codex 引擎状态与路径 / 更新日志 / 合规与许可）；展示内置 codex 版本、运行状态、可执行文件与 CODEX_HOME 路径，可重启引擎。
+- **移除的旧渲染组件**：Composer / Sidebar / Timeline / MessageView / SettingsPage / PersonalInstructionsPanel / DeepSeekGuidePanel / AttachmentBar / MentionPopup / WorkArtifactsCard / AskUserCard / EmptyState 等旧界面实现删除，由新组件替代。
+- **回归脚本**：`scripts/render-check.mjs` 重写为 72 项新界面 SSR 与 Codex 纯逻辑断言（`scripts/render-entry.tsx` 重写）；`store.ts` 改用带 SSR 快照的 `useSyncExternalStore` 包装，便于无头渲染。request 文档/设置导航/表格识别等旧核心回归（guard-corpus 43、run-smoke 268、usage-check 68、ipc-check 576、startup-check 150）保持通过。
+
+### 未验证与边界
+
+- 未使用真实供应商 Key 实测完整对话（仅用本地 app-server / MCP / 配置生成做过集成探测：thread/start、MCP `run_python` 返回 `office-ok 4.0.0`、Codex 连接 guncat MCP 状态 `connected`、模型目录无警告加载）。真实模型调用、命令审批弹卡与联网搜索需用户在设置里填入可用 Key 后验证。
+- 交互模式档位在线程内切换通过追加系统提醒更新，不重建线程；如需切换供应商/端点，建议新建对话。
+- 用量计价仅对 DeepSeek 按原价目表估算；其他供应商只记录 token。
+- `resources/codex` 二进制约 490MB，安装包体积会显著增大（打包产物见交付说明）。
+- 旧版本（8.x 及更早）保存的对话历史仍可在列表打开并展示原有消息，但没有 Codex thread 上下文：继续在这些旧会话里发消息会新建 Codex 线程，模型看不到升级前的历史（需要上下文时请新建对话并重新提供关键信息）。
+
 ## 8.0.0（2026-12-25）
 
 > 同步说明：本版把鸿蒙版 Guncat-Work-for-hmos 8.0.0 的新功能同步到电脑版，**跨端同为 8.0.0**。同步以功能对齐为准：电脑版继续使用 Electron + React + TypeScript 的界面与实现，**不照搬鸿蒙版的外观设计**（卡片白底描边阴影、选项卡外框、系统 SymbolGlyph 矢量图标、侧边栏通透玻璃样式、手机竖屏排版规则、图表留缝等纯视觉改动均未同步）；性能/原生实现类改动（Python 线程优先级与异步原生调用、targetSdkVersion 26 等）不同步；鸿蒙的 CI / GitHub Actions / Agents 协作流程与复杂工具链不引入。平台相关能力按电脑端方式换实现，差异见文末「电脑端平台差异与未同步项」。

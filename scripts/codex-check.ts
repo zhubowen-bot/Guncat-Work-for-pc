@@ -1,0 +1,339 @@
+// Codex 引擎集成自检（9.0）：用随包 codex.exe 在临时目录里跑通
+//   CODEX_HOME 配置合成 → 本地 MCP（run_python + Office Studio）→ app-server 初始化 →
+//   thread/start（按会话注入 MCP 地址）→ Codex 连接 guncat MCP 并在状态里看到 run_python。
+// 由 scripts/codex-check.mjs 打包后执行（不在 Electron 里跑）。
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { initAppPaths } from '@core/platform/appPaths'
+import { CodexConfigStore } from '@main/codex/CodexConfigStore'
+import { GuncatMcpServer } from '@main/codex/GuncatMcpServer'
+import { CodexAppServer } from '@main/codex/CodexAppServer'
+import { CodexService, type CodexUsageRecord } from '@main/codex/CodexService'
+import { Conversation } from '@core/model/Conversation'
+import type { GuncatEvent } from '../src/ipc/contract'
+
+let passed = 0
+let failed = 0
+const failures: string[] = []
+function check(name: string, ok: boolean, detail: string = ''): void {
+  if (ok) {
+    passed++
+    console.log(`  ✓ ${name}${detail !== '' ? ' — ' + detail : ''}`)
+  } else {
+    failed++
+    failures.push(name)
+    console.log(`  ✗ ${name}${detail !== '' ? ' — ' + detail : ''}`)
+  }
+}
+
+async function main(): Promise<void> {
+  const projectRoot = process.cwd()
+  const resourcesRoot = path.join(projectRoot, 'resources')
+  const binaryPath = path.join(resourcesRoot, 'codex', 'bin', 'codex.exe')
+  if (!fs.existsSync(binaryPath)) {
+    console.log('\nCodex 引擎验证：跳过（未找到 resources/codex/bin/codex.exe；请先 npm run fetch:codex）')
+    return
+  }
+  const base = path.join(projectRoot, '.tmp', 'codex-check')
+  fs.rmSync(base, { recursive: true, force: true })
+  process.env.GUNCAT_BOOTLOG_DIR = base
+  const dataRoot = path.join(base, 'data')
+  initAppPaths({ dataRoot, resourcesRoot })
+
+  console.log('\n1. 独立 CODEX_HOME 配置合成')
+  const store = new CodexConfigStore()
+  const saved = store.save({
+    profiles: [
+      {
+        id: 'p-check',
+        name: 'DeepSeek',
+        presetId: 'preset-deepseek',
+        baseUrl: 'https://api.deepseek.com',
+        apiKey: 'sk-check-fake',
+        models: ['deepseek-flash'],
+        model: 'deepseek-flash'
+      }
+    ],
+    activeProfileId: 'p-check',
+    reasoningEffort: 'high',
+    approvalPolicy: 'on-request',
+    sandboxMode: 'workspace-write',
+    webSearchMode: 'live',
+    workEffort: 'high',
+    interactiveEffort: 'low',
+    interactiveTier: 'lite',
+    tableOcr: {
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      apiKey: '',
+      model: 'glm-4.6v-flash',
+      models: ['glm-4.6v-flash']
+    },
+    personalInstructions: '始终用简体中文回答。'
+  })
+  const home = store.codexHome()
+  check('设置规整成功', saved.profiles.length === 1)
+  const configToml = fs.readFileSync(path.join(home, 'config.toml'), 'utf8')
+  check(
+    'config.toml：自定义 provider + responses + requires_openai_auth',
+    configToml.includes('model_provider = "guncat"') &&
+      configToml.includes('[model_providers.guncat]') &&
+      configToml.includes('wire_api = "responses"') &&
+      configToml.includes('requires_openai_auth = true')
+  )
+  check('config.toml：指向独立目录内的模型目录', configToml.includes('model_catalog_json = "guncat-model-catalog.json"'))
+  const auth = JSON.parse(fs.readFileSync(path.join(home, 'auth.json'), 'utf8')) as Record<string, unknown>
+  check('auth.json：写入 OPENAI_API_KEY', auth['OPENAI_API_KEY'] === 'sk-check-fake')
+  const catalog = JSON.parse(fs.readFileSync(path.join(home, 'guncat-model-catalog.json'), 'utf8')) as {
+    models: Array<Record<string, unknown>>
+  }
+  check('模型目录：登记 deepseek-flash', catalog.models.length === 1 && catalog.models[0]['slug'] === 'deepseek-flash')
+  check('AGENTS.md：写入个性化指令', fs.readFileSync(path.join(home, 'AGENTS.md'), 'utf8').includes('始终用简体中文回答。'))
+  check(
+    'Office 技能复制进 CODEX_HOME/skills（docx / ppt / xlsx）',
+    ['docx', 'ppt', 'xlsx'].every((id) => fs.existsSync(path.join(home, 'skills', id, 'SKILL.md')))
+  )
+
+  console.log('\n2. 本地 MCP 工具桥（run_python + Office Studio）')
+  const mcp = new GuncatMcpServer()
+  await mcp.start()
+  const url = mcp.urlFor('conv-check')
+  const post = async (method: string, params: unknown, id: number | null): Promise<{ status: number; body: string }> => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, params })
+    })
+    return { status: res.status, body: await res.text() }
+  }
+  const initRes = await post(
+    'initialize',
+    { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'guncat-check', version: '9.0.0' } },
+    1
+  )
+  check('MCP initialize 成功', initRes.status === 200 && initRes.body.includes('guncat-office'))
+  const listRes = await post('tools/list', {}, 2)
+  check('MCP tools/list 暴露 run_python', listRes.body.includes('"run_python"'))
+  const callRes = await post(
+    'tools/call',
+    {
+      name: 'run_python',
+      arguments: {
+        code: 'import sys\ntry:\n    import guncat_office\n    print("office-ok", getattr(guncat_office, "__version__", "?"))\nexcept Exception as e:\n    print("office-fail", repr(e))\nprint("py", sys.version.split()[0])'
+      }
+    },
+    3
+  )
+  check(
+    'MCP run_python 可 import 随包 guncat_office（Office Studio）',
+    callRes.status === 200 && callRes.body.includes('office-ok'),
+    callRes.body.includes('office-ok') ? callRes.body.replace(/\\r\\n|\\n/g, ' ').slice(callRes.body.indexOf('office-ok') - 15, callRes.body.indexOf('office-ok') + 40) : callRes.body.slice(0, 200)
+  )
+
+  console.log('\n3. Codex app-server 启动与 MCP 连接')
+  const notifications: string[] = []
+  let server: CodexAppServer | null = null
+  server = new CodexAppServer({
+    binaryPath,
+    codexHome: home,
+    env: { PYTHONPATH: path.join(resourcesRoot, 'python') },
+    callbacks: {
+      onNotification: (method, params) => {
+        if (method === 'mcpServer/startupStatus/updated' || method === 'warning' || method === 'configWarning') {
+          notifications.push(method + ':' + JSON.stringify(params).slice(0, 160))
+        }
+      },
+      onServerRequest: (id, method) => {
+        server?.respondError(id, -32601, 'check client: ' + method)
+      },
+      onExit: () => undefined
+    }
+  })
+  try {
+    await server.start()
+    check('app-server initialize 成功（内置 codex.exe 可运行）', server.isReady())
+    const started = await server.request<{ thread?: { id?: string } }>(
+      'thread/start',
+      {
+        model: 'deepseek-flash',
+        modelProvider: 'guncat',
+        cwd: dataRoot,
+        approvalPolicy: 'on-request',
+        sandbox: 'workspace-write',
+        config: { 'mcp_servers.guncat.url': url, web_search: 'live' },
+        serviceName: 'guncat-work'
+      },
+      60000
+    )
+    const threadId = started?.thread?.id ?? ''
+    check('thread/start 成功（按线程注入 MCP 地址 + 模型目录生效）', threadId !== '', threadId)
+    // 「未信任项目目录」的 configWarning 属正常提示（项目级配置被禁用）；只关心模型元数据/目录解析告警
+    const badNotification = notifications.find((n) => n.includes('Model metadata') || n.includes('model-catalog') || n.includes('model_catalog'))
+    check('没有模型元数据/模型目录告警', badNotification === undefined, badNotification ?? '')
+    const status = await server.request<{ data?: Array<Record<string, unknown>> }>(
+      'mcpServerStatus/list',
+      { threadId, detail: 'full' },
+      30000
+    )
+    const servers = status?.data ?? []
+    const guncat = servers.find((s) => s['name'] === 'guncat') as Record<string, unknown> | undefined
+    const tools = (guncat?.['tools'] ?? {}) as Record<string, unknown>
+    check('Codex 已连接 guncat MCP', guncat !== undefined && guncat['runtimeStatus'] === 'connected', String(guncat?.['runtimeStatus'] ?? 'missing'))
+    check('Codex 侧能看到 run_python 工具', tools['run_python'] !== undefined)
+
+  } finally {
+    server?.stop()
+    mcp.stop()
+  }
+
+  console.log('\n4. CodexService 完整一轮（本地模拟 Responses API：流式文本 / 标题 / 用量 / 重启恢复 / 交互模式）')
+  const svcDataRoot = path.join(base, 'svc')
+  initAppPaths({ dataRoot: svcDataRoot, resourcesRoot })
+  let mockRequests = 0
+  let lastRequestBody = ''
+  const replyText = '你好，这是测试回复。'
+  const mockServer = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      mockRequests++
+      lastRequestBody = Buffer.concat(chunks).toString('utf8')
+      const events = [
+        { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', content: [] } },
+        { type: 'response.output_text.delta', delta: '你好，' },
+        { type: 'response.output_text.delta', delta: '这是测试回复。' },
+        {
+          type: 'response.output_item.done',
+          item: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: replyText }] }
+        },
+        {
+          type: 'response.completed',
+          response: {
+            id: 'resp_check',
+            usage: { input_tokens: 12, output_tokens: 5, total_tokens: 17, input_tokens_details: { cached_tokens: 2 } }
+          }
+        }
+      ]
+      let sse = ''
+      for (const e of events) {
+        sse += 'event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n'
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+      res.end(sse)
+    })
+  })
+  await new Promise<void>((resolve) => mockServer.listen(0, '127.0.0.1', () => resolve()))
+  const mockPort = (mockServer.address() as { port: number }).port
+  const mockUrl = 'http://127.0.0.1:' + mockPort + '/v1'
+
+  const svcStore = new CodexConfigStore()
+  const svcSettings = svcStore.load()
+  svcSettings.profiles = [
+    {
+      id: 'p-mock',
+      name: 'Mock',
+      presetId: 'custom',
+      baseUrl: mockUrl,
+      apiKey: 'sk-mock',
+      models: ['deepseek-flash'],
+      model: 'deepseek-flash'
+    }
+  ]
+  svcSettings.activeProfileId = 'p-mock'
+  svcSettings.webSearchMode = 'disabled'
+  svcSettings.interactiveTier = 'lite'
+  svcStore.save(svcSettings)
+
+  const conversations = new Map<string, Conversation>()
+  const workConv = Conversation.create('work', '', 'work')
+  const interactiveConv = Conversation.create('interactive', '', 'interactive')
+  conversations.set(workConv.id, workConv)
+  conversations.set(interactiveConv.id, interactiveConv)
+  const workspace = path.join(svcDataRoot, 'workspace')
+  fs.mkdirSync(workspace, { recursive: true })
+  const emitted: GuncatEvent[] = []
+  const finishWaiters = new Map<string, () => void>()
+  const usages: CodexUsageRecord[] = []
+  const service = new CodexService({
+    emit: (event) => {
+      emitted.push(event)
+      if (event.type === 'turn:finished') {
+        const waiter = finishWaiters.get(event.conversationId)
+        if (waiter !== undefined) {
+          finishWaiters.delete(event.conversationId)
+          waiter()
+        }
+      }
+    },
+    findConversation: (id) => conversations.get(id),
+    persistConversations: () => undefined,
+    workspaceRoot: () => workspace,
+    onCodexUsage: (record) => usages.push(record)
+  })
+  const waitFinish = (conversationId: string): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      finishWaiters.set(conversationId, resolve)
+      setTimeout(() => reject(new Error('等待 turn:finished 超时')), 30000)
+    })
+  try {
+    await service.init()
+    const finishWork = waitFinish(workConv.id)
+    await service.send(workConv.id, '你好')
+    await finishWork
+    check('工作模式：一轮完成（turn:finished ok）', emitted.some((e) => e.type === 'turn:finished' && e.status === 'ok'))
+    check('流式文本已落到助手消息（最终文本来自 item/completed）', workConv.messages.length === 2 && workConv.messages[1].content === replyText)
+    check('流式增量事件已发出（message:patched）', emitted.some((e) => e.type === 'message:patched' && (e.patch.codexItems === undefined)))
+    check('会话线程 id 已记录并持久化字段', workConv.codexThreadId !== '')
+    check('首条消息推导出会话标题', workConv.title === '你好')
+    check('时间线条目包含 agentMessage', emitted.some((e) => e.type === 'codex:item' && e.item.type === 'agentMessage'))
+    check('用量已交给宿主记账', usages.length === 1 && usages[0].inputTokens === 12 && usages[0].outputTokens === 5 && usages[0].cachedInputTokens === 2)
+    check('模型请求打到本地模拟服务端', mockRequests === 1)
+    check('系统提示词不含交互契约（工作模式走 Codex 默认指令）', !lastRequestBody.includes('guncat-ui'))
+
+    // 重启 app-server 后继续同一会话：thread/resume 生效（rollout 已在第一轮写入）
+    const threadBefore = workConv.codexThreadId
+    await service.restartServer()
+    const finishWork2 = waitFinish(workConv.id)
+    await service.send(workConv.id, '第二句')
+    await finishWork2
+    check('app-server 重启后同一会话继续成功（thread/resume）', workConv.codexThreadId === threadBefore && workConv.messages.length === 4 && workConv.messages[3].content === replyText)
+    const resumeIdx = emitted.findIndex((e) => e.type === 'turn:finished' && e.conversationId === workConv.id && e.status === 'ok')
+    check('重启后的第二轮也以 ok 结束', resumeIdx >= 0 && emitted.filter((e) => e.type === 'turn:finished' && e.status === 'ok').length === 2)
+    check('第二轮再次记账', usages.length === 2 && mockRequests === 2)
+
+    // 交互模式：developerInstructions 注入 guncat-ui 契约
+    const finishInteractive = waitFinish(interactiveConv.id)
+    await service.send(interactiveConv.id, '做一个季度销售面板')
+    await finishInteractive
+    check('交互模式：一轮完成且线程已建', interactiveConv.codexThreadId !== '' && emitted.some((e) => e.type === 'turn:finished' && e.conversationId === interactiveConv.id && e.status === 'ok'))
+    check('交互模式：guncat-ui 契约已随 developerInstructions 送达模型', lastRequestBody.includes('guncat-ui') && lastRequestBody.includes('引擎适配说明（Codex CLI）'))
+    check('交互模式：首条消息标题推导', interactiveConv.title === '做一个季度销售面板')
+  } finally {
+    service.dispose()
+    mockServer.close()
+  }
+
+  console.log(`\nCodex 引擎验证：通过 ${passed} 项，失败 ${failed} 项`)
+  if (failed > 0) {
+    console.log('失败项：')
+    for (const f of failures) {
+      console.log('  - ' + f)
+    }
+    process.exitCode = 1
+  }
+  // 等子进程退出后清理临时目录（重试几次，Windows 上文件句柄释放有延迟）
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  for (let i = 0; i < 5; i++) {
+    try {
+      fs.rmSync(base, { recursive: true, force: true })
+      break
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error('Codex 引擎自检异常：', error)
+  process.exit(1)
+})

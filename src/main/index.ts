@@ -16,6 +16,15 @@ import { registerIpcHandlers } from './ipc'
 import { collectFileArgs } from './intake'
 import { installAppIdentity, installApplicationMenu } from './appmenu'
 import { SessionManager } from './session/SessionManager'
+
+/** 无头启动验证用：当前进程内创建的 SessionManager（退出前可停掉 Codex 子进程） */
+let activeSession: SessionManager | null = null
+export function shutdownActiveSession(): void {
+  if (activeSession !== null) {
+    activeSession.shutdownCodex()
+    activeSession = null
+  }
+}
 import { CommandService } from '@core/service/CommandService'
 import { UsageService } from '@core/usage/UsageService'
 import { createMainWindow, getMainWindow, rendererDir, setPendingFlush, setRendererStalledHandler, setCompatMode, showLoadError } from './window'
@@ -277,9 +286,17 @@ if (!gotLock) {
       const session: SessionManager = new SessionManager((event: GuncatEvent) => {
         dispatch(event)
       })
+      activeSession = session
 
       registerIpcHandlers(session)
       bootLog('IPC 通道已注册')
+      // 退出时停掉 Codex app-server（子进程若不退出会占住 CODEX_HOME 目录）
+      app.on('before-quit', () => {
+        session.shutdownCodex()
+      })
+      app.on('will-quit', () => {
+        session.shutdownCodex()
+      })
 
       // 定时提醒的每秒推进。不启动的话 schedule_create 会「成功但永远不响」——
       // 静默失效最伤信任，见 SessionManager.startScheduleTicker 的说明。

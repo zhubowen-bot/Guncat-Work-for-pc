@@ -8,6 +8,10 @@ import type {
   AppSettingsDto,
   ChatRegenerateRequest,
   ChatSendRequest,
+  CodexAnswerApprovalRequest,
+  CodexSendRequest,
+  CodexSettingsDto,
+  CodexStatusDto,
   ConversationDto,
   ConversationSummaryDto,
   GuncatEvent,
@@ -50,6 +54,18 @@ export interface GuncatApi {
     saveString(key: string, value: string): Promise<void>
     /** 本地联网搜索的引擎目录（渲染层据此渲染选项，不必自己维护一份引擎表） */
     searchEngines(): Promise<SearchEngineDto[]>
+    /** Codex 引擎设置（9.0） */
+    loadCodex(): Promise<CodexSettingsDto>
+    saveCodex(dto: CodexSettingsDto): Promise<CodexSettingsDto>
+  }
+  /** Codex 引擎（9.0） */
+  codex: {
+    status(): Promise<CodexStatusDto>
+    restart(): Promise<CodexStatusDto>
+    send(request: CodexSendRequest): Promise<void>
+    abort(conversationId: string): Promise<void>
+    answerApproval(request: CodexAnswerApprovalRequest): Promise<boolean>
+    pickImages(): Promise<string[]>
   }
   /** 用量与成本（本地统计；打开页面时才读取快照，无后台轮询） */
   usage: {

@@ -26,6 +26,8 @@ export class Message {
   redactedThinking: string = '';
   // Responses 协议的 reasoning output item(JSON 数组字符串), 跨轮次回传思考的唯一载体
   reasoningItems: string = '';
+  // Codex 引擎（9.0）：本轮时间线条目（命令执行/文件改动/联网搜索/MCP 调用/推理/计划等）的 JSON 数组
+  codexItemsJson: string = '';
 
   static ofUser(id: string, content: string, displayContent: string,
     attachments: Attachment[]): Message {
@@ -61,6 +63,7 @@ export class Message {
     msg.thinkingSignature = (json['thinkingSignature'] as string) ?? '';
     msg.redactedThinking = (json['redactedThinking'] as string) ?? '';
     msg.reasoningItems = (json['reasoningItems'] as string) ?? '';
+    msg.codexItemsJson = (json['codexItemsJson'] as string) ?? '';
     msg.tokenSpeed = (json['tokenSpeed'] as number) ?? -1;
     msg.cacheHitRate = (json['cacheHitRate'] as number) ?? -1;
     let raw: Object = json['attachments'];
@@ -104,6 +107,7 @@ export class Message {
       'thinkingSignature': this.thinkingSignature,
       'redactedThinking': this.redactedThinking,
       'reasoningItems': this.reasoningItems,
+      'codexItemsJson': this.codexItemsJson,
       'tokenSpeed': this.tokenSpeed,
       'cacheHitRate': this.cacheHitRate,
       'toolCalls': callArr

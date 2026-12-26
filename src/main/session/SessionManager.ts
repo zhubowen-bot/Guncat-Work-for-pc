@@ -91,9 +91,16 @@ import { UsageService } from '@core/usage/UsageService'
 import { UsagePricing } from '@core/usage/UsagePricing'
 import { UsageDayDetailView } from '@core/usage/UsageLedger'
 import { image } from '@core/platform/kit/ImageKit'
+import { CodexService, type CodexUsageRecord } from '../codex/CodexService'
+import { activeCodexProfile } from '@core/model/CodexProfile'
 
 import type {
   AgentDto,
+  CodexAnswerApprovalRequest,
+  CodexItemDto,
+  CodexSendRequest,
+  CodexSettingsDto,
+  CodexStatusDto,
   AppSettingsDto,
   ApiConfigDto,
   ApiProfileDto,
@@ -172,6 +179,8 @@ export class SessionManager {
   // AI 生成标识总开关(持久化键 guncat_aigc_mark_enabled, 默认关闭)。
   // 桌面版由主进程统一同步: 启动加载、读设置、saveFlag 时更新 AigcMark 运行期标志与 Python 侧配置。
   private aigcMarkEnabled: boolean = false
+  // Codex 引擎（9.0）：内部 Agent 引擎、设置与运行状态都在这里
+  private codex: CodexService | null = null
 
   constructor(emit: Emit) {
     this.emit = emit
@@ -205,6 +214,95 @@ export class SessionManager {
 
   private ctx(): Context {
     return appContext()
+  }
+
+  // ===== Codex 引擎（9.0） =====
+
+  private codexService(): CodexService {
+    if (this.codex === null) {
+      this.codex = new CodexService({
+        emit: (event) => this.emit(event),
+        findConversation: (id) => this.find(id),
+        persistConversations: () => this.persist(),
+        workspaceRoot: (conversationId) => {
+          const conv = this.find(conversationId)
+          if (conv !== undefined && conv.workspacePath !== '') {
+            return conv.workspacePath
+          }
+          return WorkFileService.workspaceRoot(this.ctx(), conversationId)
+        },
+        onCodexUsage: (record) => this.recordCodexUsage(record)
+      })
+    }
+    return this.codex
+  }
+
+  /** 把 Codex 一轮的 token 用量记进用量账本（用量与成本页照常可用） */
+  private recordCodexUsage(record: CodexUsageRecord): void {
+    try {
+      const profile = activeCodexProfile(this.codexService().getSettings())
+      const baseUrl = profile?.baseUrl ?? ''
+      const usage: Record<string, Object> = {
+        input_tokens: record.inputTokens,
+        input_tokens_details: { cached_tokens: record.cachedInputTokens },
+        output_tokens: record.outputTokens
+      }
+      if (record.totalTokens > 0) {
+        usage['total_tokens'] = record.totalTokens
+      }
+      UsageService.record({
+        baseUrl,
+        model: record.model,
+        protocol: 'responses',
+        startedAt: record.startedAt,
+        usage,
+        sessionId: record.conversationId
+      })
+    } catch (error) {
+      // 记账失败不影响对话
+      console.error('recordCodexUsage failed: ' + String(error))
+    }
+  }
+
+  /** 应用退出时调用：停掉 Codex app-server 子进程 */
+  shutdownCodex(): void {
+    if (this.codex !== null) {
+      try {
+        this.codex.dispose()
+      } catch {
+        // 退出阶段忽略异常
+      }
+    }
+  }
+
+  loadCodexSettings(): CodexSettingsDto {
+    return this.codexService().getSettings()
+  }
+
+  async saveCodexSettings(input: Partial<CodexSettingsDto>): Promise<CodexSettingsDto> {
+    const saved = this.codexService().saveSettings(input)
+    this.interactiveTier = InteractiveTiers.normalize(saved.interactiveTier)
+    return saved
+  }
+
+  codexStatus(): CodexStatusDto {
+    return this.codexService().getStatus()
+  }
+
+  async restartCodex(): Promise<CodexStatusDto> {
+    return this.codexService().restartServer()
+  }
+
+  async codexSend(request: CodexSendRequest): Promise<void> {
+    await this.codexService().send(request.conversationId, request.text, request.imagePaths ?? [])
+  }
+
+  async codexAbort(conversationId: string): Promise<void> {
+    await this.codexService().abort(conversationId)
+  }
+
+  codexAnswerApproval(request: CodexAnswerApprovalRequest): boolean {
+    return this.codexService().answerApproval(request.requestId, request.decision, request.answers)
   }
 
   // ===== 生命周期 =====
@@ -315,6 +413,12 @@ export class SessionManager {
       // 插件目录/清单不存在都走「没有插件」，不该拖住应用启动
     }
     this.loaded = true
+    // Codex 引擎（9.0）：启动独立 CODEX_HOME 的 app-server。失败只更新运行状态并提示，不阻断启动。
+    try {
+      await this.codexService().init()
+    } catch (error) {
+      this.emit({ type: 'notice', level: 'warn', text: 'Codex 引擎启动失败: ' + String(error) })
+    }
   }
 
   listAgents(): AgentDto[] {
@@ -366,7 +470,8 @@ export class SessionManager {
       flags: {},
       prefs: await this.loadStringPrefs(),
       aigcMarkEnabled,
-      credentialState: secretStorageState()
+      credentialState: secretStorageState(),
+      codex: this.codexService().getSettings()
     }
   }
 
@@ -3555,7 +3660,17 @@ export class SessionManager {
       toolCalls: msg.toolCalls.map((c) => SessionManager.toToolDto(c)),
       timestamp: msg.timestamp,
       tokenSpeed: msg.tokenSpeed,
-      cacheHitRate: msg.cacheHitRate
+      cacheHitRate: msg.cacheHitRate,
+      codexItems: SessionManager.parseCodexItems(msg.codexItemsJson)
+    }
+  }
+
+  private static parseCodexItems(json: string): CodexItemDto[] {
+    try {
+      const parsed = JSON.parse(json === '' ? '[]' : json)
+      return Array.isArray(parsed) ? (parsed as CodexItemDto[]) : []
+    } catch {
+      return []
     }
   }
 
@@ -3583,36 +3698,26 @@ export class SessionManager {
   async tableOcrConfig(model: string): Promise<MultimodalConfig> {
     const ctx: Context = this.ctx()
     const wanted: string = model.trim()
-    if (wanted !== '') {
-      const { profiles } = await this.readApiProfiles(ctx)
-      const matched = profiles.find(
-        (p) => p.apiConfig.apiKey !== '' && p.apiConfig.effectiveModels().indexOf(wanted) >= 0
-      )
-      if (matched !== undefined) {
-        const fromProfile: MultimodalConfig = MultimodalConfig.default()
-        fromProfile.baseUrl = matched.apiConfig.baseUrl
-        fromProfile.apiKey = matched.apiConfig.apiKey
-        fromProfile.model = wanted
-        return fromProfile
-      }
+    const ocr = this.codexService().getSettings().tableOcr
+    const cfg: MultimodalConfig = MultimodalConfig.default()
+    cfg.preparseEnabled = false
+    if (ocr.apiKey.trim() !== '') {
+      cfg.baseUrl = ocr.baseUrl
+      cfg.apiKey = ocr.apiKey
+      cfg.model = wanted !== '' ? wanted : ocr.model
+      return cfg
     }
+    // 兼容旧多模态配置里仍留有 Key 的用户（不丢老配置，但设置页只展示新的表格识别配置）
     const mm: MultimodalConfig = await StorageManager.loadMultimodalConfig(ctx).catch(
       (): MultimodalConfig => MultimodalConfig.default()
     )
     if (mm.apiKey !== '') {
-      return mm
+      cfg.baseUrl = ocr.baseUrl || mm.baseUrl
+      cfg.apiKey = mm.apiKey
+      cfg.model = wanted !== '' ? wanted : (ocr.model || mm.model)
+      return cfg
     }
-    const api: ApiConfig | null = await StorageManager.loadApiConfig(ctx).catch(
-      (): ApiConfig | null => null
-    )
-    if (api !== null && api.apiKey !== '') {
-      const fallback: MultimodalConfig = MultimodalConfig.default()
-      fallback.baseUrl = api.baseUrl
-      fallback.apiKey = api.apiKey
-      fallback.model = api.model
-      return fallback
-    }
-    throw new Error('请先在设置里配置多模态解析 API 或至少一套 API 配置')
+    throw new Error('请先在「设置 → 表格识别」里配置视觉模型 API Key')
   }
 
   /**

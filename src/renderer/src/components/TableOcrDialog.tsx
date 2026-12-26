@@ -173,10 +173,14 @@ export function TableOcrDialog() {
   const [result, setResult] = useState<TableOcrResultDto | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const models = tableOcrModelOptions(
-    settings?.apiProfiles,
-    settings?.multimodalConfig.model ?? ''
-  )
+  const ocr = settings?.codex?.tableOcr
+  const models: Array<{ id: string; label: string }> = []
+  for (const raw of [ocr?.model ?? '', ...(ocr?.models ?? [])]) {
+    const name = raw.trim()
+    if (name !== '' && !models.some((o) => o.id === name)) {
+      models.push({ id: name, label: name })
+    }
+  }
 
   // 打开时恢复上次选的模型（原版 TableOcrPage 的 findSavedModelIndex）
   useEffect(() => {

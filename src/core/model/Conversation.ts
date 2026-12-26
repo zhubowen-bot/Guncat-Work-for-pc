@@ -20,6 +20,10 @@ export class Conversation {
   // 必须按语义搬到 full-access 才能保住原来的行为, 但不能每次都搬 —— 用户后来亲手选的 'auto'
   // 是新的「模型审阅」档。这个一次性标记就是用来分得清「老数据」与「新选择」的。
   commandPermissionMigrated: boolean = false;
+  // Codex 引擎（9.0）：本会话对应的 Codex thread id（空串 = 还没建）
+  codexThreadId: string = '';
+  // 建 thread 时的设置签名（profileId|model|tier|mode）；签名变化时需要用新指令 resume/重建线程
+  codexThreadSig: string = '';
 
   static create(agentId: string, title: string, mode: string): Conversation {
     let conv: Conversation = new Conversation();
@@ -43,6 +47,8 @@ export class Conversation {
     conv.commandPermission = (json['commandPermission'] as string) ?? '';
     // 缺这个键 = 这份存档早于档位语义调整, 交给 SessionManager 的一次性迁移处理
     conv.commandPermissionMigrated = (json['commandPermissionMigrated'] as boolean) ?? false;
+    conv.codexThreadId = (json['codexThreadId'] as string) ?? '';
+    conv.codexThreadSig = (json['codexThreadSig'] as string) ?? '';
     let raw: Object = json['messages'];
     if (raw !== undefined) {
       let rawMessages: Object[] = raw as Object[];
@@ -69,7 +75,9 @@ export class Conversation {
       'mode': this.mode,
       'workspacePath': this.workspacePath,
       'commandPermission': this.commandPermission,
-      'commandPermissionMigrated': this.commandPermissionMigrated
+      'commandPermissionMigrated': this.commandPermissionMigrated,
+      'codexThreadId': this.codexThreadId,
+      'codexThreadSig': this.codexThreadSig
     };
   }
 }

@@ -697,27 +697,8 @@ export function WorkspacePanel() {
         </div>
       ) : null}
 
-      {/* 命令审批档位（见 COMMAND_PERMISSIONS 的说明）：智能体能跑命令了，
-          「哪些要先问你」这一行必须摆在用户看得见的位置。 */}
-      {rootInfo !== null ? (
-        <div className="workspace__perm">
-          <span className="workspace__perm-label">命令审批</span>
-          <select
-            className="workspace__perm-select"
-            disabled={running}
-            value={rootInfo.commandPermission}
-            title={running ? '任务执行中，稍后再改' : COMMAND_PERMISSIONS.find((p) => p.value === rootInfo.commandPermission)?.hint}
-            onChange={(e) => void applyPermission(e.target.value)}
-          >
-            {COMMAND_PERMISSIONS.map((p) => (
-              <option key={p.value} value={p.value} title={p.hint}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-
+      {/* 9.0：命令/文件审批改由 Codex 引擎的审批策略管理（设置 -> 高级参数与安全，或输入区「审批」胶囊），
+          旧的按会话命令审批档位不再生效，这里不再展示以免误导。 */}
       {/* 项目指令：放在工作区根目录的 AGENTS.md / CLAUDE.md / GUNCAT.md 会被逐轮读给智能体
           （见 core/service/WorkspaceInstructionsService，随运行时快照注入）。
           这一行的意义是「可见」——用户必须能确认自己写的约定真的生效了，而不是靠猜。 */}

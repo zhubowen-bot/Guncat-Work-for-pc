@@ -12,7 +12,7 @@
 ![Electron](https://img.shields.io/badge/Electron-38-blue)
 ![React](https://img.shields.io/badge/React-19-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
-![version](https://img.shields.io/badge/version-8.0.0-blue)
+![version](https://img.shields.io/badge/version-9.0.0-blue)
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![forms](https://img.shields.io/badge/Agent%20Forms-Intelligent%20UI%20%2B%20Harness-blueviolet)
 ![tools](https://img.shields.io/badge/built--in%20tools-53-informational)
@@ -20,6 +20,13 @@
 ![shell audit](https://img.shields.io/badge/shell%20audit-163%20rules-red)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![CI](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml/badge.svg)](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml)
+
+> **9.0 engine change (important)**: Since 9.0 the desktop build runs on the bundled **Codex CLI 0.180.0** (`codex app-server`, dedicated CODEX_HOME; it does not read `~/.codex` or use ChatGPT login).
+>
+> - **Kept**: Interactive mode (`guncat-ui` language + nine capability tiers), Work mode, Table OCR, workspace & file manager, usage & cost, release notes, compliance & licenses, AI-generated content mark, voice widgets.
+> - **No longer wired in**: Chat mode, three-protocol API config / advanced model params, local web search, multimodal parsing settings, the old 45-tool harness (only Office Studio survives: `guncat.run_python` MCP tool + docx/ppt/xlsx skills), subagents and the old CommandGuard approval flow (replaced by Codex approval policy + approval cards).
+> - **New settings**: Providers & models (117 presets + custom API quick fill, cc-switch style), Advanced & security, Personal instructions, Capability tiers, Table OCR, etc. The main UI follows a Codex-style layout.
+> - Sections below about tools, skills, Shell command audit and quick start describe the 8.x implementation. See the 9.0.0 entry in `CHANGELOG.md` for full changes, boundaries and unverified items.
 
 ## Three modes
 

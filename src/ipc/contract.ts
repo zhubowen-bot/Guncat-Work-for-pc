@@ -172,7 +172,22 @@ export const INVOKE = {
   /** 端侧增强：把一条回答导出为 Word */
   messageExportDocx: 'message:exportDocx',
   /** 端侧增强：语音输入（录音 → 转写） */
-  asrTranscribe: 'asr:transcribe'
+  asrTranscribe: 'asr:transcribe',
+
+  // ===== Codex 引擎（9.0） =====
+  /** 读取/保存 Codex 设置（供应商方案、模型与高级参数、能力调度、表格识别等） */
+  settingsLoadCodex: 'settings:loadCodex',
+  settingsSaveCodex: 'settings:saveCodex',
+  /** Codex 运行状态（内置二进制、CODEX_HOME、app-server 连接状态） */
+  codexStatus: 'codex:status',
+  codexRestart: 'codex:restart',
+  /** 发送一条消息（首次自动建 thread，后续续用同一 thread；运行中则转为 steer） */
+  codexSend: 'codex:send',
+  codexAbort: 'codex:abort',
+  /** 回答 Codex 的审批请求（命令执行 / 文件改动 / 提问） */
+  codexAnswerApproval: 'codex:answerApproval',
+  /** 选择随消息发送给 Codex 的图片（返回绝对路径） */
+  codexPickImages: 'codex:pickImages'
 } as const
 
 export const EVENT = 'guncat:event'
@@ -455,6 +470,8 @@ export interface AppSettingsDto {
    * 不能让用户以为「设置里填了 Key」就等于「Key 被保护了」。
    */
   credentialState: CredentialStateDto
+  /** Codex 引擎设置（9.0 起；新版设置页与主界面只读它） */
+  codex: CodexSettingsDto
 }
 
 export interface CredentialStateDto {
@@ -536,6 +553,8 @@ export interface MessageDto {
   uiProgram?: string
   /** 交互模式的控件状态尾标记（阶段二） */
   uiState?: string
+  /** Codex 引擎一轮里产出的时间线条目（命令执行/文件改动/联网搜索/MCP 调用/推理/计划等） */
+  codexItems?: CodexItemDto[]
 }
 
 export interface ConversationDto {
@@ -792,6 +811,118 @@ export interface FileManagerExportPayload {
   fileName?: string
 }
 
+// ===== Codex 引擎（9.0） =====
+
+/** 一套供应商方案（多供应商预配置/自定义 API 快捷填写；写入独立 CODEX_HOME） */
+export interface CodexProfileDto {
+  id: string
+  name: string
+  /** 来源预设 id（自定义为 'custom'） */
+  presetId: string
+  baseUrl: string
+  apiKey: string
+  /** 该方案下可选的模型列表 */
+  models: string[]
+  /** 当前选中的模型 */
+  model: string
+}
+
+/** 表格识别（独立 VLM，走 OpenAI 兼容 /chat/completions，不走 Codex） */
+export interface CodexOcrConfigDto {
+  baseUrl: string
+  apiKey: string
+  model: string
+  models: string[]
+}
+
+export interface CodexSettingsDto {
+  profiles: CodexProfileDto[]
+  activeProfileId: string
+  /** 默认推理强度（codex 的 ReasoningEffort：low/medium/high/xhigh/max...） */
+  reasoningEffort: string
+  /** 审批策略：untrusted | on-request | never */
+  approvalPolicy: string
+  /** 沙箱：read-only | workspace-write | danger-full-access */
+  sandboxMode: string
+  /** 联网搜索：disabled | cached | live */
+  webSearchMode: string
+  /** 工作模式推理强度 */
+  workEffort: string
+  /** 交互模式推理强度（none/low/high；默认 low） */
+  interactiveEffort: string
+  /** 交互模式能力调度档位 id（九档，见 InteractiveTiers） */
+  interactiveTier: string
+  tableOcr: CodexOcrConfigDto
+  /** 全局个性化指令（写入 CODEX_HOME/AGENTS.md） */
+  personalInstructions: string
+}
+
+export interface CodexStatusDto {
+  ready: boolean
+  state: 'stopped' | 'starting' | 'ready' | 'error'
+  binaryPath: string
+  version: string
+  codexHome: string
+  error: string
+}
+
+/** Codex 时间线条目（渲染层只读展示；由 app-server 的 ThreadItem 归一而来） */
+export interface CodexItemDto {
+  id: string
+  type: string
+  /** 通用状态：inProgress / completed / failed / declined 等 */
+  status?: string
+  /** agentMessage / plan / reasoning 文本 */
+  text?: string
+  summary?: string[]
+  content?: string[]
+  /** commandExecution */
+  command?: string
+  cwd?: string
+  exitCode?: number | null
+  durationMs?: number | null
+  output?: string
+  /** fileChange */
+  changes?: Array<{ path: string; kind?: string; diff?: string }>
+  /** mcpToolCall / dynamicToolCall */
+  server?: string
+  tool?: string
+  arguments?: string
+  result?: string
+  error?: string
+  /** webSearch */
+  query?: string
+}
+
+/** Codex 向用户发起的审批（命令执行 / 文件改动 / 权限 / 提问） */
+export interface CodexApprovalDto {
+  requestId: string
+  conversationId: string
+  kind: 'command' | 'fileChange' | 'permissions' | 'question' | 'other'
+  title: string
+  detail: string
+  command?: string
+  cwd?: string
+  reason?: string
+  grantRoot?: string
+  questions?: Array<{ id: string; header?: string; question: string; options?: string[] }>
+}
+
+export interface CodexSendRequest {
+  conversationId: string
+  text: string
+  /** 随消息发送的图片绝对路径（Codex 输入 localImage） */
+  imagePaths?: string[]
+}
+
+export interface CodexAnswerApprovalRequest {
+  requestId: string
+  /** accept | acceptForSession | decline | cancel */
+  decision: string
+  /** 提问卡片（requestUserInput）的回答：questionId -> 选中的标签数组 */
+  answers?: Record<string, string[]>
+}
+
 // ===== 事件（主进程 → 渲染进程） =====
 
 export type GuncatEvent =
@@ -850,6 +981,12 @@ export type GuncatEvent =
       requestId: string
       outcome: 'answered' | 'canceled'
     }
+  | { type: 'codex:status'; status: CodexStatusDto }
+  | { type: 'codex:item'; conversationId: string; messageId: string; item: CodexItemDto }
+  | { type: 'codex:approval'; approval: CodexApprovalDto }
+  | { type: 'codex:approval-done'; requestId: string; decision: string }
+  | { type: 'codex:turn-finished'; conversationId: string; messageId: string; status: string; error?: string }
+
 
 export interface AppInfoDto {
   version: string

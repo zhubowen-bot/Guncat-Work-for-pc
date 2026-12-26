@@ -15,7 +15,7 @@
 ![Electron](https://img.shields.io/badge/Electron-38-blue)
 ![React](https://img.shields.io/badge/React-19-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
-![version](https://img.shields.io/badge/version-8.0.0-blue)
+![version](https://img.shields.io/badge/version-9.0.0-blue)
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![forms](https://img.shields.io/badge/Agent%20Forms-Intelligent%20UI%20%2B%20Harness-blueviolet)
 ![tools](https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%B7%A5%E5%85%B7-53-informational)
@@ -23,6 +23,13 @@
 ![shell audit](https://img.shields.io/badge/shell%20audit-163%20rules-red)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![CI](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml/badge.svg)](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml)
+
+> **9.0 引擎换代（重要）**：电脑版 9.0 起内部 Agent 引擎改为随包 **Codex CLI 0.180.0**（`codex app-server`，独立 CODEX_HOME，不读 `~/.codex`、不做 ChatGPT 登录）。
+>
+> - **保留**：交互模式（`guncat-ui` 界面语言 + 能力调度九档）、工作模式、表格识别、工作区与文件管理、用量与成本、更新日志、合规与许可、AI 生成标识、语音组件。
+> - **不再接入**：聊天模式、三协议 API 配置与高级模型参数、本地联网搜索、多模态解析设置、旧 45 工具链（只保留 Office Studio：`guncat.run_python` MCP 工具 + docx/ppt/xlsx 技能）、子代理与旧 CommandGuard 审批（改为 Codex 审批策略 + 审批卡片）。
+> - **新设置**：「供应商与模型」（117 个预置服务商 + 自定义 API 快捷填写，参考 cc-switch）/「高级参数与安全」/「个性化指令」/「能力调度」/「表格识别」等；主界面按 Codex 风格重做（侧栏 + 推理折叠 + 命令/文件改动/工具调用时间线 + 审批卡片 + 模型/推理/审批/档位胶囊输入区）。
+> - 下文「能力概览 / 工具 / 技能 / Shell 安全审计 / 快速开始」等章节描述的是 8.x 及更早版本的历史实现；9.0 的完整变更、差异与未验证边界见 [CHANGELOG.md](CHANGELOG.md) 9.0.0 小节。
 
 ## 三个形态
 

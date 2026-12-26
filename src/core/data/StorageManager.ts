@@ -241,7 +241,12 @@ export class StorageManager {
         'title': (c['title'] as string) ?? '',
         'messages': msgs,
         'createdAt': (c['createdAt'] as number) ?? 0,
-        'mode': (c['mode'] as string) ?? 'chat'
+        'mode': (c['mode'] as string) ?? 'chat',
+        'workspacePath': (c['workspacePath'] as string) ?? '',
+        'commandPermission': (c['commandPermission'] as string) ?? '',
+        'commandPermissionMigrated': (c['commandPermissionMigrated'] as boolean) ?? false,
+        'codexThreadId': (c['codexThreadId'] as string) ?? '',
+        'codexThreadSig': (c['codexThreadSig'] as string) ?? ''
       });
     }
     return out;
@@ -287,7 +292,8 @@ export class StorageManager {
       'thinkingSignature': (m['thinkingSignature'] as string) ?? '',
       'redactedThinking': (m['redactedThinking'] as string) ?? '',
       'reasoningItems': (m['reasoningItems'] as string) ?? '',
-      'toolCalls': calls
+      'toolCalls': calls,
+      'codexItemsJson': (m['codexItemsJson'] as string) ?? ''
     };
   }
 
