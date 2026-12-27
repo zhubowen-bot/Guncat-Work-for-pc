@@ -255,8 +255,9 @@ namespace GuncatSetup
     }
 
     /// <summary>
-    /// 提权。清单里写的是 asInvoker（这样才可能用 runas 动词重新拉起自己），
-    /// 要写 C:\Program Files 与 HKLM 就必须走这一步。
+    /// 提权辅助。正式清单是 requireAdministrator（双击时 Windows 直接弹 UAC，进程启动即管理员）；
+    /// 这里的 runas 自重启只作兜底 / 开发参数用 —— 开启「管理员保护」的系统上程序化 runas 可能被拦截。
+    /// 要写 C:\Program Files 与 HKLM 就必须是管理员令牌。
     /// </summary>
     static class Elevation
     {

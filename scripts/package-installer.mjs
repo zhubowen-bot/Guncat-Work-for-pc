@@ -44,6 +44,9 @@ const payloadArchive = path.join(buildDir, 'payload.7z')
 const uninstallerExe = path.join(buildDir, 'uninstall.exe')
 const icoPath = path.join(root, 'resources', 'app-icon.ico')
 const manifestPath = path.join(installerDir, 'app.manifest')
+// 正式产物用 requireAdministrator（双击即弹 UAC）；--ui-only 的开发截图产物改用 asInvoker 清单，
+// 避免在没有桌面会话/自动化环境里跑 --shots 也被 UAC 拦住。
+const uiManifestPath = path.join(buildDir, 'app.ui.manifest')
 const releaseDir = path.join(root, 'release')
 const outExe = uiOnly
   ? path.join(buildDir, 'setup-ui.exe')
@@ -208,6 +211,17 @@ const refs = ['System', 'System.Core', 'System.Xml', 'WindowsBase', 'Presentatio
     return fs.existsSync(p)
   })
 
+let useManifest = manifestPath
+if (uiOnly) {
+  fs.mkdirSync(buildDir, { recursive: true })
+  fs.writeFileSync(
+    uiManifestPath,
+    fs.readFileSync(manifestPath, 'utf8').replace('requireAdministrator', 'asInvoker'),
+    'utf8'
+  )
+  useManifest = uiManifestPath
+}
+
 const common = [
   ['/nologo'],
   ['/target:winexe'],
@@ -217,7 +231,7 @@ const common = [
   // ref 目录版本是同一个标识但不同路径，编译器会直接报 CS1703 重复引用。
   ['/noconfig'],
   ['/win32icon:' + icoPath],
-  ['/win32manifest:' + manifestPath],
+  ['/win32manifest:' + useManifest],
   ...refs.map((r) => ['/r:' + r])
 ].flat()
 

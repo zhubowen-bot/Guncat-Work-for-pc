@@ -88,8 +88,10 @@ namespace GuncatSetup
             Logr.Write("版本：" + BuildInfo.Version + "  载荷：" + Fmt.Bytes(BuildInfo.PayloadBytes));
 
             // 本产品是「为所有用户安装」：要写 C:\Program Files、HKLM 与公共桌面，
-            // 必须提权。清单里写的是 asInvoker（不然没法用 runas 重新拉起自己），
-            // 于是这里自己判断、自己重启 —— 重启出来的那个进程才继续往下走。
+            // 必须提权。清单已写 requireAdministrator，双击时 Windows 就会弹 UAC，
+            // 正常路径下进程启动即是管理员；下面的自提权分支只给「清单被替换 / --no-elevate」
+            // 等非标准场景兜底（注意：开启「管理员保护」的系统上程序化 runas 可能被拦截，
+            // 不能依赖它代替清单里的 requireAdministrator）。
             if (o.ShotDir == null && !o.NoElevate && !Elevation.IsAdmin())
             {
                 Logr.Write("当前不是管理员，尝试提权重启");

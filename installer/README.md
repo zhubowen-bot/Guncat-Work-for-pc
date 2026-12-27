@@ -11,8 +11,10 @@ npm run dist:setup
 自带卸载程序。
 
 **这是「为所有用户安装」**：默认装到 `C:\Program Files\Guncat Work`，登记项与兼容层写 `HKLM`，
-快捷方式放公共桌面 / 公共开始菜单。所以安装和卸载各需要**一次管理员授权**（清单是 `asInvoker`，
-程序自己用 `runas` 重新拉起，所以 UAC 出现在窗口之前）。
+快捷方式放公共桌面 / 公共开始菜单。所以安装和卸载各需要**一次管理员授权**：清单是
+`requireAdministrator`，双击时 Windows 直接弹 UAC，UAC 出现在窗口之前。
+（不要改回 `asInvoker` + 程序内 `runas` 自提权：开启「管理员保护」的系统会拦掉程序化提权，
+用户只能手动右键「以管理员身份运行」。）
 
 > 为什么不是 `%LOCALAPPDATA%\Programs`：那是「当前用户安装」的位置（VS Code 用户版、Discord
 > 都在那儿），好处是全程不弹 UAC，代价是只对当前用户可见。这里按需求选了机器级安装。
@@ -56,7 +58,7 @@ release/Guncat-Work-<版本>-setup.exe
 
 ## 安装时都做了什么
 
-0. **提权**：不是管理员就用 `runas` 重新拉起自己（弹一次 UAC），后续步骤都在提权后的进程里做；
+0. **提权**：由清单 `requireAdministrator` 在启动时向 Windows 申请（双击即弹 UAC）；`setup.cs` 里保留的自重启分支只作兜底；
 1. 校验目标目录与剩余空间；
 2. 把内嵌的 `payload.7z` 与 `7za.exe` 释放到 `%TEMP%`，用 7za 解压到安装目录（带进度、速度、剩余时间）；
 3. 释放 `uninstall.exe`；
@@ -78,8 +80,8 @@ release/Guncat-Work-<版本>-setup.exe
 （`%APPDATA%\Guncat Work` 下的对话历史、工作区与 API 配置），
 勾选「同时删除我的数据与配置」才会一并清掉。
 
-卸载同样先自我提权，然后才交接给 `%TEMP%` 里的副本 —— 顺序很重要：
-先提权再交接，临时副本就继承了管理员令牌，不会弹第二次 UAC。
+卸载程序同样是 `requireAdministrator`（启动时弹 UAC），先提权再交接给 `%TEMP%` 里的副本 ——
+顺序很重要：临时副本继承了管理员令牌，不会弹第二次 UAC。
 
 ## 日志
 
@@ -115,12 +117,12 @@ release/Guncat-Work-<版本>-setup.exe
 | `--no-desktop` / `--no-startmenu` | 不建对应快捷方式 |
 | `--admin` | 安装时直接写入 `RUNASADMIN` 兼容层 |
 | `--purge` | 卸载时连用户数据一起删（只有静默模式需要，界面上是勾选框） |
-| `--no-elevate` | **仅供开发/CI**：不做提权，直接在当前令牌下装。装到 `Program Files` 之类的位置会失败，用于验证除提权外的全部流程 |
+| `--no-elevate` | **仅供开发/CI**：跳过 `setup.cs` 里的自提权分支（正式 exe 清单是 `requireAdministrator`，普通启动会先弹 UAC，所以这个参数只对 `asInvoker` 的开发产物有意义） |
 | `--shots <目录>` | 开发用：把各页面离屏渲染成 PNG 后退出 |
 | `--from-temp` / `--wait-pid` | 卸载程序内部使用（见上） |
 
-> 静默安装同样会提权，而提权后的进程是**另一个进程**：父进程会等它结束并把它的退出码带回来，
-> 所以脚本能拿到真实结果。用户取消 UAC 时退出码是 3。
+> 正式安装包清单是 `requireAdministrator`：从非管理员的终端直接执行会被系统拦下（要求先提权 / 弹 UAC），
+> 批量部署请从已提权的会话运行。只有走兜底自重启分支时才会出现「提权后是另一个进程」，父进程会等它结束并带回退出码。
 
 > **静默卸载是「交接完就返回」**：`uninstall.exe --silent` 把自己复制到 `%TEMP%`、拉起副本、
 > 自己立刻退出 —— 退出码 0 只代表交接成功，真正的删除发生在副本里。
@@ -162,7 +164,7 @@ node scripts/package-installer.mjs --ui-only --shots
 | `installer/src/setup.xaml` / `setup.cs` | 安装程序四页与安装逻辑 |
 | `installer/src/uninstall.xaml` / `uninstall.cs` | 卸载程序四页与卸载逻辑 |
 | `installer/src/common.cs` | 资源装载、窗口外壳、快捷方式、注册表、日志、格式化 |
-| `installer/app.manifest` | `asInvoker` + per-monitor DPI |
+| `installer/app.manifest` | `requireAdministrator` + per-monitor DPI（`--ui-only --shots` 的开发产物由构建脚本换成 `asInvoker` 临时清单，避免截图流程被 UAC 拦） |
 | `scripts/package-installer.mjs` | 构建入口：载荷 → 7z → 编译 → 产物 |
 
 ## 验证到哪一步了
@@ -175,12 +177,11 @@ node scripts/package-installer.mjs --ui-only --shots
 | 界面（安装 4 页 / 卸载 4 页） | ✅ | `--ui-only --shots` 离屏渲染 PNG |
 | 真实窗口 | ✅ 1404×924 物理像素（150% DPI 下的 936×616 逻辑尺寸），圆角与透明边距正常 | 起窗口后按 DPI 感知方式截屏 |
 | 安装位置默认值 | ✅ 解析出 `C:\Program Files\Guncat Work`（说明进程是 64 位，没被 Prefer32Bit 带成 `(x86)`） | 渲染出的选项页截图 |
-| 目标不可写时的提示 | ✅ 非 0 退出 + 一句能照着做的人话，不是原始 .NET 异常 | 不提权直接装 `Program Files` |
+| 目标不可写时的提示 | ✅ 非 0 退出 + 一句能照着做的人话，不是原始 .NET 异常 | 用 `asInvoker` 开发清单不提权装 `Program Files` |
 | 快捷方式 COM 调用 | ✅ 能生成可解析的 `.lnk` | 同一段 `Shortcuts.Create` 单独驱动 |
 | 提权后的写入（`Program Files` / `HKLM` / 公共桌面） | ⚠️ 未能实跑 | 需要真人点一次 UAC；开发机上的自动化环境给不了 |
 
 最后一项不是代码问题而是环境限制：提权是一次交互式 UAC 授权，自动化里没人能点「是」。
-其余每一步都跑过了，而且提权本身用 `--no-elevate` 绕过——它只跳过「换个令牌重新拉起自己」，
-后面的写入逻辑是同一套代码。**在第一台真实机器上装一遍即可确认**，日志在
+其余每一步都跑过了。`requireAdministrator` 清单已确认内嵌进产物，且非提权进程直接 `CreateProcess` 会被系统以 `ERROR_ELEVATION_REQUIRED` 拒绝（双击经 Explorer 启动时由 Windows 弹 UAC）。**请在第一台真实机器上双击装一遍确认 UAC 出现在窗口之前**，日志在
 `%TEMP%\Guncat-Work-Setup.log`。
 

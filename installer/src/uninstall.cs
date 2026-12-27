@@ -47,8 +47,9 @@ namespace GuncatSetup
             waitPid = o.WaitPid;
 
             // 卸载要删 C:\Program Files 下的文件、写 HKLM、清公共桌面快捷方式，同样必须提权。
-            // 提权放在「交接给临时副本」之前：这样临时副本天然继承提权后的令牌，
-            // 不必再弹第二次 UAC。
+            // 清单已写 requireAdministrator，启动时 Windows 已弹过 UAC、进程即是管理员；
+            // 下面的自提权只给非标准场景兜底。提权放在「交接给临时副本」之前：
+            // 这样临时副本天然继承提权后的令牌，不必再弹第二次 UAC。
             //
             // `!o.FromTemp` 那一项不是可有可无：临时副本在 %TEMP% 里，如果让它再去提权，
             // Windows 会在 UAC 之前先弹一个「打开文件 - 安全警告」（位置不可信），

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  安装程序 exe 的清单。
-    · asInvoker —— 安装是「当前用户」级的（默认装到 %LOCALAPPDATA%\Programs），全程不弹 UAC。
+  安装程序 / 卸载程序 exe 的清单。
+    · requireAdministrator —— 本产品是「为所有用户安装」（C:\Program Files、HKLM、公共快捷方式），
+      Windows 在双击时直接弹 UAC 申请管理员权限，启动后的进程就已经是管理员。
+      不要改回 asInvoker + 程序内 runas 自提权：在开启「管理员保护」的系统上，
+      程序化 runas 会被拦掉，用户只能手动右键「以管理员身份运行」。
     · permonitorv2 —— 高 DPI 下界面不糊；WPF 会按显示器缩放自己处理。
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
@@ -10,7 +13,7 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>
       </requestedPrivileges>
     </security>
   </trustInfo>
