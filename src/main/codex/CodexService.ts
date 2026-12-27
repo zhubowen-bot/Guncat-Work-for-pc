@@ -466,6 +466,10 @@ export class CodexService {
         effort,
         model: profile.model,
         approvalPolicy: settings.approvalPolicy,
+        approvalsReviewer:
+          settings.approvalPolicy === 'on-request' && settings.approvalReviewer === 'auto_review'
+            ? 'auto_review'
+            : 'user',
         // 请求推理摘要（auto）：支持 reasoning summary 的服务商会把「思考过程」摘要流式发回来，
         // 不支持的服务商会自动忽略；不请求的话很多模型完全不发思考内容。
         summary: 'auto'
@@ -516,6 +520,9 @@ export class CodexService {
       // 工作区建不出来时让 Codex 自己报错
     }
     const sig = CodexService.threadSigOf(profile.id, profile.baseUrl, mode, settings.interactiveTier)
+    // 「帮我批准」= 由 Codex 的审查子代理自动评估风险后代为批准/拒绝；其它模式仍由用户审批
+    const approvalsReviewer =
+      settings.approvalPolicy === 'on-request' && settings.approvalReviewer === 'auto_review' ? 'auto_review' : 'user'
     const baseConfig: Record<string, unknown> = {
       'mcp_servers.guncat.url': this.mcp.urlFor(conv.id),
       // 内置 Office 工具桥（run_python）属于本应用自带的本地 MCP 服务：
@@ -541,6 +548,7 @@ export class CodexService {
             modelProvider: 'guncat',
             cwd,
             approvalPolicy: settings.approvalPolicy,
+            approvalsReviewer,
             sandbox: settings.sandboxMode,
             config: baseConfig,
             ...(developerInstructions !== null ? { developerInstructions } : {})
@@ -559,6 +567,7 @@ export class CodexService {
           modelProvider: 'guncat',
           cwd,
           approvalPolicy: settings.approvalPolicy,
+          approvalsReviewer,
           sandbox: settings.sandboxMode,
           config: baseConfig,
           ...(developerInstructions !== null ? { developerInstructions } : {})
@@ -579,6 +588,7 @@ export class CodexService {
       modelProvider: 'guncat',
       cwd,
       approvalPolicy: settings.approvalPolicy,
+      approvalsReviewer,
       sandbox: settings.sandboxMode,
       config: baseConfig,
       serviceName: 'guncat-work',

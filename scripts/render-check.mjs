@@ -139,7 +139,10 @@ check(
     composerModelMenu.includes('deepseek-v4-pro')
 )
 const composerApprovalMenu = mod.renderComposer('work', false, true, 'approval')
-check('审批菜单列出三种策略（自绘下拉，不用原生 select）', composerApprovalMenu.includes('审批 · 从 不审批') || composerApprovalMenu.includes('审批 · 从不审批'))
+check(
+  '审批菜单含 按需审批 / 帮我批准 / 严格审批 / 从不审批',
+  ['审批 · 按需审批', '审批 · 帮我批准', '审批 · 严格审批', '审批 · 从不审批'].every((t) => composerApprovalMenu.includes(t))
+)
 check('输入区不再渲染原生 select', !composerWork.includes('<select'))
 const composerInteractive = mod.renderComposer('interactive', false)
 check('交互模式占位文案（精简）', composerInteractive.includes('描述你想要的界面、问题或数据'))
@@ -289,6 +292,25 @@ const toml = mod.buildCodexConfigToml(withProfile)
 check('config.toml：自定义 provider「guncat」', toml.includes('model_provider = "guncat"') && toml.includes('[model_providers.guncat]'))
 check('config.toml：原生 responses + requires_openai_auth', toml.includes('wire_api = "responses"') && toml.includes('requires_openai_auth = true'))
 check('config.toml：模型 / 审批 / 沙箱 / 联网搜索', toml.includes('model = "deepseek-flash"') && toml.includes('approval_policy = "on-request"') && toml.includes('sandbox_mode = "workspace-write"') && toml.includes('web_search = "live"'))
+const autoReviewToml = mod.buildCodexConfigToml(
+  mod.normalizeCodexSettings({ ...withProfile, approvalPolicy: 'on-request', approvalReviewer: 'auto_review' })
+)
+check('config.toml：「帮我批准」写入 approvals_reviewer = "auto_review"', autoReviewToml.includes('approvals_reviewer = "auto_review"') && !toml.includes('approvals_reviewer'))
+check(
+  '审批模式映射：on-request + auto_review → auto-review；非 on-request 策略回退用户审批',
+  mod.codexApprovalModeId('on-request', 'auto_review') === 'auto-review' &&
+    mod.codexApprovalModeId('never', 'auto_review') === 'never' &&
+    mod.normalizeCodexSettings({ ...withProfile, approvalPolicy: 'never', approvalReviewer: 'auto_review' }).approvalReviewer === 'user'
+)
+const advancedHtml = mod.renderSettings('advanced')
+check(
+  '设置·高级参数：审批策略字段渲染，审批模式含「帮我批准」= on-request + auto_review',
+  advancedHtml.includes('审批策略') &&
+    advancedHtml.includes('按需审批') &&
+    mod.CODEX_APPROVAL_MODES.some(
+      (o) => o.id === 'auto-review' && o.label === '帮我批准' && o.policy === 'on-request' && o.reviewer === 'auto_review'
+    )
+)
 check('config.toml：模型目录指向 guncat-model-catalog.json', toml.includes('model_catalog_json = "guncat-model-catalog.json"'))
 check('config.toml：不带 ChatGPT 账号登录相关字段', !toml.includes('chatgpt') && !toml.includes('login'))
 const auth = JSON.parse(mod.buildCodexAuthJson(withProfile))

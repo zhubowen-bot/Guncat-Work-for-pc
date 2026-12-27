@@ -1,3 +1,7 @@
+> **About 9.0**: Starting with 9.0, the desktop build no longer updates the in-house agent engine and runs on the bundled Codex CLI instead. The in-house agent was designed mainly for mobile platforms like HarmonyOS, and the HarmonyOS and Android apps keep shipping on that path; the desktop app was a side release from the start, and to get the most out of tool calling and long-running tasks it now uses a mature agent engine on the Pareto frontier. Interactive mode (guncat-ui), Office Studio, table OCR, the workspace & file manager and AI-generated-content marking are all still here — only the engine underneath changed.
+>
+> The README below describes the in-house-engine era (8.x and earlier) and is kept as an archive. See [CHANGELOG.md](CHANGELOG.md) for 9.0.
+
 # Guncat Work (Desktop)
 
 **English** | [中文](README.md)
@@ -20,13 +24,6 @@
 ![shell audit](https://img.shields.io/badge/shell%20audit-163%20rules-red)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![CI](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml/badge.svg)](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml)
-
-> **9.0 engine change (important)**: Since 9.0 the desktop build runs on the bundled **Codex CLI 0.180.0** (`codex app-server`, dedicated CODEX_HOME; it does not read `~/.codex` or use ChatGPT login).
->
-> - **Kept**: Interactive mode (`guncat-ui` language + nine capability tiers), Work mode, Table OCR, workspace & file manager, usage & cost, release notes, compliance & licenses, AI-generated content mark, voice widgets.
-> - **No longer wired in**: Chat mode, three-protocol API config / advanced model params, local web search, multimodal parsing settings, the old 45-tool harness (only Office Studio survives: `guncat.run_python` MCP tool + docx/ppt/xlsx skills), subagents and the old CommandGuard approval flow (replaced by Codex approval policy + approval cards).
-> - **New settings**: grouped into General (Appearance: light/dark/system; Data & storage), Engine (Providers & models with 117 presets + custom API quick fill, Advanced & security, Personal instructions, Capability tiers), Tools (Table OCR / Voice / AI-generated marking), and About (About Guncat Work, with Codex engine, Release notes, Compliance & licenses as sub-pages). Table OCR reuses the provider profile from Providers & models (base URL, API key and model list stay in sync). The main UI follows a Codex-style layout with a borderless tool timeline, approval cards and self-drawn dropdowns; models can be switched across providers from the composer.
-> - Sections below about tools, skills, Shell command audit and quick start describe the 8.x implementation. See the 9.0.0 entry in `CHANGELOG.md` for full changes, boundaries and unverified items.
 
 ## Three modes
 

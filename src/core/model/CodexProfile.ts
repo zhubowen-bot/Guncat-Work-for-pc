@@ -32,12 +32,31 @@ export const CODEX_INTERACTIVE_EFFORTS: Array<{ id: string; label: string; codex
   { id: 'off', label: '关闭', codex: 'none' }
 ];
 
-/** 审批策略候选（对齐 Codex AskForApproval 常用取值） */
-export const CODEX_APPROVAL_OPTIONS: Array<{ id: string; label: string; hint: string }> = [
-  { id: 'on-request', label: '按需审批', hint: '需要越权或执行命令时向用户请求批准（推荐）' },
-  { id: 'untrusted', label: '严格审批', hint: '只自动放行可信命令，其余一律询问' },
-  { id: 'never', label: '从不审批', hint: '不向用户发起审批（仍受沙箱限制）' }
+/**
+ * 审批模式候选：界面上的一个选项会同时映射到 Codex 的 approval_policy + approvals_reviewer。
+ *   · 「帮我批准」= on-request + auto_review：需要审批时由 Codex 的审查子代理自动评估风险并代为批准/拒绝；
+ *   · 其余模式 = approvals_reviewer = user（需要审批时弹卡片由用户决定）。
+ */
+export const CODEX_APPROVAL_MODES: Array<{
+  id: string;
+  label: string;
+  hint: string;
+  policy: string;
+  reviewer: 'user' | 'auto_review';
+}> = [
+  { id: 'on-request', label: '按需审批', hint: '需要越权或执行命令时向用户请求批准（推荐）', policy: 'on-request', reviewer: 'user' },
+  { id: 'auto-review', label: '帮我批准', hint: '需要审批时由 Codex 自动审查风险后代为批准或拒绝，仅对高风险操作再询问', policy: 'on-request', reviewer: 'auto_review' },
+  { id: 'untrusted', label: '严格审批', hint: '只自动放行可信命令，其余一律询问', policy: 'untrusted', reviewer: 'user' },
+  { id: 'never', label: '从不审批', hint: '不向用户发起审批（仍受沙箱限制）', policy: 'never', reviewer: 'user' }
 ];
+
+/** 当前设置对应的审批模式 id（界面下拉/菜单用） */
+export function codexApprovalModeId(policy: string, reviewer: string): string {
+  if (policy === 'on-request' && reviewer === 'auto_review') {
+    return 'auto-review';
+  }
+  return policy;
+}
 
 /** 沙箱模式候选（对齐 Codex SandboxMode） */
 export const CODEX_SANDBOX_OPTIONS: Array<{ id: string; label: string; hint: string }> = [
@@ -102,6 +121,7 @@ export function defaultCodexSettings(): CodexSettingsDto {
     activeProfileId: '',
     reasoningEffort: 'high',
     approvalPolicy: 'on-request',
+    approvalReviewer: 'user',
     sandboxMode: 'workspace-write',
     webSearchMode: 'live',
     workEffort: 'high',
@@ -194,14 +214,17 @@ export function normalizeCodexSettings(
     model: ocrModel,
     models: ocrModels
   };
+  const approvalPolicy =
+    typeof src.approvalPolicy === 'string' && src.approvalPolicy !== '' ? src.approvalPolicy : base.approvalPolicy;
+  // 「帮我批准」（自动审查）只在 on-request 下有意义；其它审批策略一律回到用户审批
+  const approvalReviewer =
+    approvalPolicy === 'on-request' && src.approvalReviewer === 'auto_review' ? 'auto_review' : 'user';
   return {
     profiles,
     activeProfileId,
     reasoningEffort: typeof src.reasoningEffort === 'string' && src.reasoningEffort !== '' ? src.reasoningEffort : base.reasoningEffort,
-    approvalPolicy:
-      typeof src.approvalPolicy === 'string' && src.approvalPolicy !== ''
-        ? src.approvalPolicy
-        : base.approvalPolicy,
+    approvalPolicy,
+    approvalReviewer,
     sandboxMode:
       typeof src.sandboxMode === 'string' && src.sandboxMode !== '' ? src.sandboxMode : base.sandboxMode,
     webSearchMode:
@@ -285,6 +308,9 @@ export function buildCodexConfigToml(
   lines.push('model_reasoning_effort = ' + tomlString(codexEffortForWork(settings.reasoningEffort)));
   lines.push('model_catalog_json = "guncat-model-catalog.json"');
   lines.push('approval_policy = ' + tomlString(settings.approvalPolicy));
+  if (settings.approvalPolicy === 'on-request' && settings.approvalReviewer === 'auto_review') {
+    lines.push('approvals_reviewer = "auto_review"');
+  }
   lines.push('sandbox_mode = ' + tomlString(settings.sandboxMode));
   lines.push('web_search = ' + tomlString(settings.webSearchMode));
   lines.push('hide_agent_reasoning = false');

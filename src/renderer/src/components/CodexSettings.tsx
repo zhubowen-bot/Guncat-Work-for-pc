@@ -10,8 +10,9 @@ import type { ReactNode } from 'react'
 import { Constants } from '@core/common/Constants'
 import { InteractiveTiers } from '@core/common/InteractiveTiers'
 import {
-  CODEX_APPROVAL_OPTIONS,
+  CODEX_APPROVAL_MODES,
   CODEX_EFFORT_OPTIONS,
+  codexApprovalModeId,
   CODEX_INTERACTIVE_EFFORTS,
   CODEX_SANDBOX_OPTIONS,
   CODEX_WEBSEARCH_OPTIONS,
@@ -858,9 +859,14 @@ export function CodexSettings({
                       <div className="field">
                         <label>审批策略（approval_policy）</label>
                         <DropSelect
-                          value={codex.approvalPolicy}
-                          options={CODEX_APPROVAL_OPTIONS.map((o) => ({ value: o.id, label: `${o.label} — ${o.hint}` }))}
-                          onChange={(v) => void quickApply({ approvalPolicy: v })}
+                          value={codexApprovalModeId(codex.approvalPolicy, codex.approvalReviewer)}
+                          options={CODEX_APPROVAL_MODES.map((o) => ({ value: o.id, label: `${o.label} — ${o.hint}` }))}
+                          onChange={(v) => {
+                            const mode = CODEX_APPROVAL_MODES.find((o) => o.id === v)
+                            if (mode !== undefined) {
+                              void quickApply({ approvalPolicy: mode.policy, approvalReviewer: mode.reviewer })
+                            }
+                          }}
                           ariaLabel="审批策略"
                         />
                         <div className="field__hint">Codex 需要越权执行命令 / 修改文件时会弹出审批卡片，由你决定允许或拒绝。</div>

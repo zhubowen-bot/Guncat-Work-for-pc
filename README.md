@@ -1,3 +1,7 @@
+> **关于 9.0**：电脑版从 9.0 起不再更新自研 Agent 引擎，改用随包内置的 Codex CLI 作引擎。自研 Agent 主要面向鸿蒙这类移动端设计，鸿蒙版和安卓版会继续沿这条路线更新；电脑版当初是顺手做的桌面版本，为了让工具调用、长任务这些能力发挥到最好，选用了处在帕累托前沿的成熟 Agent 引擎。交互模式（guncat-ui）、Office Studio、表格识别、工作区与文件管理、AI 生成标识这些电脑版用得顺手的部分都还在，只是底层引擎换成了 Codex。
+>
+> 下面这份 README 是自研引擎时期（8.x 及更早）的介绍，作为归档保留；9.0 的更新见 [CHANGELOG.md](CHANGELOG.md)。
+
 # Guncat Work（电脑版）
 
 [中文](README.md) | [English](README_EN.md)
@@ -23,13 +27,6 @@
 ![shell audit](https://img.shields.io/badge/shell%20audit-163%20rules-red)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![CI](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml/badge.svg)](https://github.com/zhubowen-bot/Guncat-Work-for-pc/actions/workflows/ci.yml)
-
-> **9.0 引擎换代（重要）**：电脑版 9.0 起内部 Agent 引擎改为随包 **Codex CLI 0.180.0**（`codex app-server`，独立 CODEX_HOME，不读 `~/.codex`、不做 ChatGPT 登录）。
->
-> - **保留**：交互模式（`guncat-ui` 界面语言 + 能力调度九档）、工作模式、表格识别、工作区与文件管理、用量与成本、更新日志、合规与许可、AI 生成标识、语音组件。
-> - **不再接入**：聊天模式、三协议 API 配置与高级模型参数、本地联网搜索、多模态解析设置、旧 45 工具链（只保留 Office Studio：`guncat.run_python` MCP 工具 + docx/ppt/xlsx 技能）、子代理与旧 CommandGuard 审批（改为 Codex 审批策略 + 审批卡片）。
-> - **新设置**：左侧按 通用（外观 浅色/深色/跟随系统、数据与存储）/ 引擎（供应商与模型 117 个预置服务商 + 自定义 API 快捷填写 / 高级参数与安全 / 个性化指令 / 能力调度）/ 工具（表格识别 / 语音 / AI生成标识）/ 关于（关于 Guncat Work 内收 Codex 引擎、更新日志、合规与许可）分组；「表格识别」复用「供应商与模型」的供应商方案（地址、API Key 与模型列表同步，不再单独配置）；主界面按 Codex 风格重做（侧栏 + 推理折叠 + 工具时间线 + 审批卡片 + 自绘下拉输入区，模型可跨供应商选择）。
-> - 下文「能力概览 / 工具 / 技能 / Shell 安全审计 / 快速开始」等章节描述的是 8.x 及更早版本的历史实现；9.0 的完整变更、差异与未验证边界见 [CHANGELOG.md](CHANGELOG.md) 9.0.0 小节。
 
 ## 三个形态
 

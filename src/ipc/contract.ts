@@ -850,6 +850,8 @@ export interface CodexSettingsDto {
   reasoningEffort: string
   /** 审批策略：untrusted | on-request | never */
   approvalPolicy: string
+  /** 审批人：user = 弹卡片问我；auto_review = 「帮我批准」由 Codex 自动审查风险后代为批准/拒绝 */
+  approvalReviewer: string
   /** 沙箱：read-only | workspace-write | danger-full-access */
   sandboxMode: string
   /** 联网搜索：disabled | cached | live */

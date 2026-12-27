@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { InteractiveTiers } from '@core/common/InteractiveTiers'
 import {
-  CODEX_APPROVAL_OPTIONS,
+  CODEX_APPROVAL_MODES,
   CODEX_EFFORT_OPTIONS,
-  CODEX_INTERACTIVE_EFFORTS
+  CODEX_INTERACTIVE_EFFORTS,
+  codexApprovalModeId
 } from '@core/model/CodexProfile'
 import { useStore, modeLabel } from '../store'
 import type { CodexSettingsDto } from '@ipc/contract'
@@ -239,12 +240,13 @@ export function CodexComposer({ initialMenu }: { initialMenu?: MenuName } = {}) 
   ]
 
   const approvalPolicy = codex?.approvalPolicy ?? 'on-request'
+  const approvalModeId = codexApprovalModeId(approvalPolicy, codex?.approvalReviewer ?? 'user')
   const approvalLabel = (() => {
-    const found = CODEX_APPROVAL_OPTIONS.find((o) => o.id === approvalPolicy)
-    return `审批 · ${found !== undefined ? found.label : approvalPolicy}`
+    const found = CODEX_APPROVAL_MODES.find((o) => o.id === approvalModeId)
+    return `审批 · ${found !== undefined ? found.label : approvalModeId}`
   })()
   const approvalGroups: ComposerMenuGroup[] = [
-    { items: CODEX_APPROVAL_OPTIONS.map((o) => ({ id: o.id, label: `审批 · ${o.label}` })) }
+    { items: CODEX_APPROVAL_MODES.map((o) => ({ id: o.id, label: `审批 · ${o.label}` })) }
   ]
 
   return (
@@ -344,8 +346,13 @@ export function CodexComposer({ initialMenu }: { initialMenu?: MenuName } = {}) 
             title="审批策略（Codex 何时向你请求批准）"
             trigger={approvalLabel}
             groups={approvalGroups}
-            value={approvalPolicy}
-            onChange={(id) => void patch({ approvalPolicy: id })}
+            value={approvalModeId}
+            onChange={(id) => {
+              const mode = CODEX_APPROVAL_MODES.find((o) => o.id === id)
+              if (mode !== undefined) {
+                void patch({ approvalPolicy: mode.policy, approvalReviewer: mode.reviewer })
+              }
+            }}
             defaultOpen={initialMenu === 'approval'}
           />
 

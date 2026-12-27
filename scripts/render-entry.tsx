@@ -15,8 +15,10 @@ import {
   CODEX_PRESET_CATEGORY_LABELS
 } from '@core/model/CodexPresets'
 import {
+  CODEX_APPROVAL_MODES,
   CODEX_INTERACTIVE_EFFORTS,
   activeCodexProfile,
+  codexApprovalModeId,
   buildCodexAgentsMd,
   buildCodexAuthJson,
   buildCodexConfigToml,
@@ -78,6 +80,7 @@ const SAMPLE_CODEX: CodexSettingsDto = {
   activeProfileId: 'p-deepseek',
   reasoningEffort: 'high',
   approvalPolicy: 'on-request',
+  approvalReviewer: 'user',
   sandboxMode: 'workspace-write',
   webSearchMode: 'live',
   workEffort: 'high',
@@ -313,8 +316,10 @@ export function renderSettings(
 // ===== 纯逻辑导出（供断言） =====
 
 export {
+  CODEX_APPROVAL_MODES,
   CODEX_DEFAULT_REASONING_LEVELS,
   CODEX_INTERACTIVE_EFFORTS,
+  codexApprovalModeId,
   CODEX_PRESET_CATEGORY_LABELS,
   CODEX_PROVIDER_PRESETS,
   CodexInteractivePrompt,
