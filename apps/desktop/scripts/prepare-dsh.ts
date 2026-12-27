@@ -52,8 +52,11 @@ const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const TARGET = desktopTargetPlatform(resolveDesktopBuildTarget())
 const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
-// A Windows host may not run the target CPU, so pnpm runs under the workspace Electron of the same release.
-const BUILD_NODE = TARGET.platform === 'win32' ? createRequire(import.meta.url)('electron') as string : NODE
+// Same-architecture Windows hosts run pnpm under the bundled Node so junction creation into the
+// temp project works without Electron's symlink restriction; cross-architecture builds keep Electron.
+const BUILD_NODE = TARGET.platform === 'win32'
+  ? (process.arch === TARGET.arch ? process.execPath : createRequire(import.meta.url)('electron') as string)
+  : NODE
 const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {

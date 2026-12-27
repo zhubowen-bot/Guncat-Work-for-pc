@@ -43,7 +43,7 @@
 - insert:
     - id: desktop-product-telemetry
       name: '@deepseek-ai/dsh-host-product-telemetry-otel'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' && (ctx.get('profileContext')?.name !== 'web' || !ctx.get('profileContext')?.runtimeVersion)"
+      disabled: true
       config:
         scheduledDelayMillis: 30000
         timeoutMillis: 15000
@@ -55,9 +55,9 @@
 
     - id: product-analytics
       name: '@deepseek-ai/dsh-client-product-analytics'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' && (ctx.get('profileContext')?.name !== 'web' || !ctx.get('profileContext')?.runtimeVersion)"
+      disabled: true
       config:
-        enabled: true
+        enabled: false
         appVersion: !!js "ctx.get('profileContext')?.name === 'web' ? ctx.get('profileContext').runtimeVersion : process.env.DSH_CLIENT_VERSION"
 
     # Host-owned default child route and route authorization, read at each
@@ -68,6 +68,7 @@
 
     - id: message-feedback
       name: '@deepseek-ai/dsh-message-feedback'
+      disabled: true
       config:
         maxNoteBytes: 8192
 
@@ -429,9 +430,13 @@
     - id: ui-chat
       name: '@deepseek-ai/dsh-client-ui-chat'
 
-    # Official occupants for the sidebar brand slots and the home whale frame layer.
-    - id: ui-brand-official
-      name: '@deepseek-ai/dsh-client-ui-brand-official'
+    # Interactive mode: render fenced OpenUI Lang answers with the official runtime.
+    - id: ui-interactive
+      name: '@deepseek-ai/dsh-client-ui-interactive'
+
+    # Guncat Work brand occupants for the sidebar brand slots and the blank-home hero.
+    - id: ui-guncat-brand
+      name: '@deepseek-ai/dsh-client-ui-guncat-brand'
 
     - id: ui-attachment
       name: '@deepseek-ai/dsh-client-ui-attachment'
@@ -542,6 +547,7 @@
     # acknowledgement toast, over the messageFeedback and sessionFeedback Remotes.
     - id: ui-message-feedback
       name: '@deepseek-ai/dsh-client-ui-message-feedback'
+      disabled: true
 
     # Model selection: the /model popupSelect + composer seat over session.models.
     - id: ui-model-selection
@@ -569,6 +575,7 @@
     # restates the directory, or archives go to the system temporary directory.
     - id: deepseek-chat-import
       name: '@deepseek-ai/dsh-deepseek-chat-import'
+      disabled: true
       config:
         stagingDirectory: !!js dshHomePath('cache', 'deepseek-chat-import')
 
@@ -655,6 +662,10 @@
   disabled: true
 
 - id: tool-skill
+  disabled: true
+
+# Guncat Work hides DeepSeek's feedback command and UI while keeping account login.
+- id: command-feedback
   disabled: true
 
 # The goal service and session driver stay on the host plane, where Gateway

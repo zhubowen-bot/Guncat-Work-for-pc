@@ -60,7 +60,8 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
   }, [exiting])
 
   const displayed = state.visible ? state : exiting || pendingCompletion ? lastVisible : null
-  const visible = displayed !== null || state.status === 'loading'
+  // Guncat Work opens directly into the workspace; account sign-in remains available in Settings.
+  const visible = false
   useLayoutEffect(() => { setVisible(visible) }, [setVisible, visible])
   if (!visible) return null
   return <Portal>{displayed === null

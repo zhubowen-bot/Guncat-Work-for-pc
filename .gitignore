@@ -33,6 +33,7 @@ mise.toml
 dist-exe/
 /dist/
 apps/desktop/.desktop-build/
+/release/
 apps/desktop/.desktop-dev/
 python/sdk-runtime/src/deepseek_harness_runtime/runtime/
 __pycache__/

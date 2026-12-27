@@ -233,7 +233,10 @@ export function apply(ctx) {
   } finally {
     clearTimeout(timer)
     try { await host.stop() } finally {
-      await rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+      // Keep teardown bounded when a Windows handle delays removal of the temporary home.
+      await rm(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }).catch((error: unknown) => {
+        console.warn('desktop runtime: could not remove smoke home', error)
+      })
     }
   }
 }

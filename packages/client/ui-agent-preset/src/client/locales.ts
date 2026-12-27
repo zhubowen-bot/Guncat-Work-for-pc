@@ -27,6 +27,8 @@ export type AgentPresetSettingsKey =
   | 'presetMinimalDescription'
   | 'presetCordisName'
   | 'presetCordisDescription'
+  | 'presetInteractiveName'
+  | 'presetInteractiveDescription'
   | 'inUse'
   | 'noDescription'
   | 'brokenBadge'
@@ -70,6 +72,9 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   presetMinimalName: 'Minimal mode',
   presetMinimalDescription:
     'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
+  presetInteractiveName: 'Interactive mode',
+  presetInteractiveDescription:
+    'Answer with live, clickable OpenUI interfaces. Includes all Standard mode tools; the agent prefers fast, lightweight answers and uses tools such as web search when needed.',
   presetCordisName: 'Creator mode',
   presetCordisDescription:
     'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
@@ -119,6 +124,8 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetPtcDescription: '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。',
   presetMinimalName: '极简模式',
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
+  presetInteractiveName: '交互模式',
+  presetInteractiveDescription: '用可交互的 OpenUI 界面呈现答案。包含标准模式的全部工具；Agent 优先快速轻量地回答，按需使用联网搜索等工具。',
   presetCordisName: '创造模式',
   presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
 
@@ -172,6 +179,8 @@ export const ja = {
   'presetPtcDescription': '標準モードのすべての機能を含みます。ツールを一括で呼び出し、その結果を絞り込み、整理、重複排除、集計、要約するタスクに適しています。',
   'presetMinimalName': '最小モード',
   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
+  'presetInteractiveName': 'インタラクティブモード',
+  'presetInteractiveDescription': '操作可能な OpenUI インターフェースで回答します。標準モードのすべてのツールを含み、必要に応じてウェブ検索を使いながら素早く軽量に答えます。',
   'presetCordisName': 'クリエイターモード',
   'presetCordisDescription': '会話を通じて DSH をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
   'inUse': '新しいタスクの既定',
@@ -218,6 +227,8 @@ export const es = {
   presetMinimalName: 'modo mínimo',
   presetMinimalDescription:
     'El agente utiliza un terminal y lectura de imágenes, con compactación de contexto. Útil para probar y comparar su rendimiento básico.',
+  presetInteractiveName: 'Modo interactivo',
+  presetInteractiveDescription: 'Responde con interfaces OpenUI vivas y clicables. Incluye todas las herramientas del modo Estándar; el agente prioriza respuestas rápidas y ligeras y usa herramientas como la búsqueda web cuando hace falta.',
   presetCordisName: 'Modo creador',
   presetCordisDescription:
     'Personaliza DSH a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
@@ -271,6 +282,9 @@ export const fr = {
   presetMinimalName: 'Mode minimal',
   presetMinimalDescription:
     "L'agent utilise un terminal et une lecture d'image, avec compactage du contexte. Utile pour tester et comparer ses performances de base.",
+  presetInteractiveName: 'Mode interactif',
+  presetInteractiveDescription:
+    'Répond avec des interfaces OpenUI vivantes et cliquables. Inclut tous les outils du mode Standard ; l’agent privilégie des réponses rapides et légères et utilise la recherche web au besoin.',
   presetCordisName: 'Mode Créateur',
   presetCordisDescription:
     "Personnalisez DSH via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
@@ -324,6 +338,9 @@ export const de = {
   presetMinimalName: 'Minimalmodus',
   presetMinimalDescription:
     'Der Agent verwendet ein Terminal und das Lesen von Bildern mit Kontextkomprimierung. Nützlich zum Testen und Vergleichen der Grundleistung.',
+  presetInteractiveName: 'Interaktiver Modus',
+  presetInteractiveDescription:
+    'Antwortet mit lebendigen, anklickbaren OpenUI-Oberflächen. Enthält alle Tools des Standardmodus; der Agent bevorzugt schnelle, leichte Antworten und nutzt bei Bedarf die Websuche.',
   presetCordisName: 'Erstellermodus',
   presetCordisDescription:
     'Passen Sie DSH durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
@@ -377,6 +394,9 @@ export const ru = {
   presetMinimalName: 'Минимальный режим',
   presetMinimalDescription:
     'Агент использует терминал и чтение изображений, а также поддерживает сжатие контекста. Полезно для тестирования и сравнения его базовой производительности.',
+  presetInteractiveName: 'Интерактивный режим',
+  presetInteractiveDescription:
+    'Отвечает живыми интерактивными интерфейсами OpenUI. Включает все инструменты стандартного режима; агент предпочитает быстрые и лёгкие ответы и при необходимости использует веб-поиск.',
   presetCordisName: 'Режим создателя',
   presetCordisDescription:
     'Позволяет настраивать DSH в диалоге. Агент может писать плагины, которые добавляют функции или элементы интерфейса, а также комбинировать инструменты и промпты, чтобы создать ваш собственный режим.',
@@ -430,6 +450,9 @@ export const pt = {
   presetMinimalName: 'Modo mínimo',
   presetMinimalDescription:
     'O agente utiliza terminal e leitura de imagens, com compactação de contexto. Útil para testar e comparar seu desempenho básico.',
+  presetInteractiveName: 'Modo interativo',
+  presetInteractiveDescription:
+    'Responde com interfaces OpenUI vivas e clicáveis. Inclui todas as ferramentas do modo Padrão; o agente prioriza respostas rápidas e leves e usa ferramentas como a pesquisa na web quando necessário.',
   presetCordisName: 'Modo criador',
   presetCordisDescription:
     'Personalize DSH por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',

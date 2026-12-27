@@ -1,0 +1,9 @@
+/** Brand name dictionary for Guncat Work-owned surfaces. */
+export const zh = { brandName: 'Guncat Work' }
+export const en = { brandName: 'Guncat Work' }
+export const ja = { brandName: 'Guncat Work' }
+export const es = { brandName: 'Guncat Work' }
+export const fr = { brandName: 'Guncat Work' }
+export const de = { brandName: 'Guncat Work' }
+export const ru = { brandName: 'Guncat Work' }
+export const pt = { brandName: 'Guncat Work' }

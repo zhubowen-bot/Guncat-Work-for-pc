@@ -178,7 +178,6 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
           </span>
           <span className={css.titleGroup}>
             {title}
-            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
           </span>
         </div>
         <div className={css.body}>

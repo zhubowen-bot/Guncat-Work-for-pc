@@ -36,7 +36,7 @@ export async function linuxCommandOptions(home: string, image: string | undefine
   const script = `#!/bin/bash
 image='${launcher.replaceAll("'", "'\\''")}'
 if [[ ! -x "$image" ]]; then
-  echo 'dsh: AppImage unavailable. Launch DeepSeek Harness from its new location or repair the command.' >&2
+  echo 'dsh: AppImage unavailable. Launch Guncat Work from its new location or repair the command.' >&2
   exit 127
 fi
 set +m

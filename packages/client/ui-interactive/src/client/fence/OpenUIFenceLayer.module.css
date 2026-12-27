@@ -1,0 +1,13 @@
+.host {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-block: 4px 2px;
+  color: var(--openui-text-neutral-primary);
+  overflow-wrap: anywhere;
+}
+
+.host :global(.openui-card),
+.host :global([data-openui-root]) {
+  max-width: 100%;
+}
