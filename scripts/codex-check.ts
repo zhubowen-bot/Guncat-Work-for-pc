@@ -64,6 +64,7 @@ async function main(): Promise<void> {
     interactiveEffort: 'low',
     interactiveTier: 'lite',
     tableOcr: {
+      profileId: '',
       baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
       apiKey: '',
       model: 'glm-4.6v-flash',

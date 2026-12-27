@@ -71,15 +71,12 @@
 }
 
 .settings-release__hero-icon {
+  /* 图标只保留线条本身：不套方框、不加灰底 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--text-muted);
 }
 
 .settings-release__hero-copy h3 {
@@ -113,7 +110,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px 16px;
+  padding: 12px 2px;
   text-align: left;
   transition: background 0.12s;
 }
@@ -128,13 +125,13 @@
 }
 
 .settings-release__row-icon {
+  /* 图标只保留线条本身：不套方框、不加灰底 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 32px;
-  height: 40px;
-  color: var(--accent);
+  width: 20px;
+  color: var(--text-faint);
 }
 
 .settings-release__row-copy {
@@ -172,7 +169,7 @@
 
 .settings-release__divider {
   height: 1px;
-  margin-left: 60px;
+  margin-left: 28px;
   background: var(--divider);
 }
 
@@ -222,7 +219,7 @@
 }
 
 .settings-release__doc {
-  padding: 22px 26px 26px;
+  padding: 2px 0 48px;
 }
 
 .settings-release__state {
@@ -430,11 +427,7 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--text-muted);
 }
 
 .settings-guide__hero h3 {
@@ -584,7 +577,7 @@
 .settings-legal {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 22px;
 }
 
 .settings-legal__meta {
@@ -611,7 +604,27 @@
   color: var(--text-muted);
 }
 
-.settings-legal__doc .settings-card__body {
+.settings-legal__doc {
+  padding-top: 22px;
+  border-top: 1px solid var(--divider);
+}
+
+.settings-legal__doc-head h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-legal__doc-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-faint);
+}
+
+.settings-legal__doc-body {
   padding-top: 14px;
 }
 
@@ -869,16 +882,6 @@
 
 /* ===== 9.0 设置页黑白单色版：新增分组与页面 ===== */
 
-/* 更新日志 / 合规与许可的长文块仍是成块卡片（.settings-card 在 9.0 设置页里默认是无外壳的分区） */
-.settings-release .settings-card,
-.settings-legal .settings-card {
-  background: var(--bg);
-  border: 1px solid var(--divider);
-  border-radius: 12px;
-  padding: 0;
-  overflow: hidden;
-}
-
 /* 外观：主题模式三选一 */
 .settings-choice-list {
   display: flex;
@@ -1021,9 +1024,60 @@
   color: var(--text-faint);
 }
 
-.settings-about__links {
+.settings-about__entries {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding-top: 16px;
+  flex-direction: column;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+
+.settings-about__entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 13px 10px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 0.12s;
+}
+
+.settings-about__entry:hover {
+  background: var(--bg-sunken);
+}
+
+/* 图标只保留线条本身：不套方框、不加灰底 */
+.settings-about__entry-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.settings-about__entry-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-about__entry-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.settings-about__entry-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+.settings-about__entry-chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
 }

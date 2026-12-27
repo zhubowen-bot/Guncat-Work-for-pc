@@ -55,11 +55,27 @@ export const CODEX_WEBSEARCH_OPTIONS: Array<{ id: string; label: string; hint: s
 
 export function defaultTableOcrConfig(): CodexOcrConfigDto {
   return {
+    profileId: '',
     baseUrl: Constants.DEFAULT_MM_BASE_URL,
     apiKey: '',
     model: Constants.DEFAULT_MM_MODEL,
     models: [Constants.DEFAULT_MM_MODEL]
   };
+}
+
+/**
+ * 表格识别复用的供应商方案：指定了 profileId 用它（找不到时回退当前启用方案），
+ * 没指定就跟随当前启用的供应商方案（'' = 跟随当前）。
+ */
+export function tableOcrProfile(settings: CodexSettingsDto): CodexProfileDto | undefined {
+  const id = settings.tableOcr?.profileId ?? '';
+  if (id !== '') {
+    const found = settings.profiles.find((p) => p.id === id);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return activeCodexProfile(settings);
 }
 
 export function defaultCodexSettings(): CodexSettingsDto {
@@ -148,6 +164,7 @@ export function normalizeCodexSettings(
     typeof src.interactiveTier === 'string' ? src.interactiveTier : base.interactiveTier
   );
   const ocr: CodexOcrConfigDto = {
+    profileId: typeof src.tableOcr?.profileId === 'string' ? src.tableOcr.profileId.trim() : '',
     baseUrl:
       typeof src.tableOcr?.baseUrl === 'string' && src.tableOcr.baseUrl.trim() !== ''
         ? src.tableOcr.baseUrl.trim()

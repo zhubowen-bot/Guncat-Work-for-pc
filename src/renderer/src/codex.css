@@ -1015,33 +1015,108 @@ button.cx-tl-row__head:hover {
   color: var(--danger);
 }
 
-.cx-pill--select {
-  position: relative;
-  padding-right: 2px;
-}
-
-.cx-pill--select select {
-  appearance: none;
-  border: none;
-  background: transparent;
-  outline: none;
-  font-size: 12.5px;
-  color: inherit;
-  max-width: 220px;
-  padding: 0 16px 0 0;
-  cursor: pointer;
-}
-
-.cx-pill__caret {
-  display: inline-flex;
-  position: absolute;
-  right: 4px;
-  pointer-events: none;
-  color: var(--text-faint);
-}
-
 .cx-pill--toggle {
   padding: 0 8px;
+}
+
+/* ===== 自绘下拉菜单（替代原生 <select>） ===== */
+.cx-menu {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.cx-menu__trigger {
+  gap: 2px;
+  padding: 0 6px 0 8px;
+  max-width: 260px;
+}
+
+.cx-menu__trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-menu__caret {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.cx-menu__trigger[data-open='true'] {
+  background: var(--item-hover);
+  color: var(--text);
+}
+
+.cx-menu__pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  min-width: 210px;
+  max-width: 360px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+}
+
+.cx-menu__pop[data-align='right'] {
+  left: auto;
+  right: 0;
+}
+
+.cx-menu__group + .cx-menu__group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--divider);
+}
+
+.cx-menu__label {
+  padding: 6px 10px 3px;
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.cx-menu__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  text-align: left;
+}
+
+.cx-menu__option:hover {
+  background: var(--item-hover);
+}
+
+.cx-menu__option[data-active='true'] {
+  font-weight: 600;
+}
+
+.cx-menu__option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-menu__check {
+  display: inline-flex;
+  flex: none;
+  color: var(--text);
 }
 
 .cx-pill--toggle[data-on='false'] {
@@ -1078,15 +1153,6 @@ button.cx-tl-row__head:hover {
 .cx-sendbtn--stop {
   background: var(--text-muted);
   color: var(--accent-contrast);
-}
-
-.cx-composer__hint {
-  max-width: 880px;
-  width: 100%;
-  margin: 0 auto;
-  font-size: 11.5px;
-  color: var(--text-faint);
-  text-align: center;
 }
 
 /* ===== 拖拽遮罩 ===== */
@@ -1154,17 +1220,24 @@ button.cx-tl-row__head:hover {
 }
 
 .cx-profile-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   border: 1px solid var(--divider);
   border-radius: 10px;
-  padding: 2px 6px;
   background: transparent;
 }
 
 .cx-profile-item[data-active='true'] {
   border-color: var(--border);
+}
+
+.cx-profile-item__bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-radius: 9px;
+}
+
+.cx-profile-item[data-active='true'] .cx-profile-item__bar {
   background: var(--bg-sunken);
 }
 
@@ -1172,10 +1245,40 @@ button.cx-tl-row__head:hover {
   flex: 1;
   min-width: 0;
   text-align: left;
-  padding: 6px 4px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.cx-profile-item__chev svg {
+  transition: transform 0.12s;
+}
+
+.cx-profile-item[data-open='true'] .cx-profile-item__chev svg {
+  transform: rotate(180deg);
+}
+
+/* 展开在列表项内的配置区（子一级） */
+.cx-profile-item__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 16px;
+  border-top: 1px solid var(--divider);
+}
+
+.cx-profile-item__linkrow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cx-profile-item__editor .settings-form {
+  gap: 14px;
+}
+
+.cx-profile-item__editor .settings-form .field {
+  margin-bottom: 0;
 }
 
 .cx-profile-item__name {
@@ -1210,11 +1313,14 @@ button.cx-tl-row__head:hover {
   font-size: 12.5px;
 }
 
-.cx-preset-toolbar select {
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+.cx-preset-cat {
+  width: 190px;
+  flex: none;
+}
+
+.cx-preset-cat .dropselect__trigger {
+  min-height: 34px;
+  padding: 6px 10px;
   font-size: 12.5px;
 }
 

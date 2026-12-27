@@ -1,5 +1,8 @@
-// Codex 风格输入区：模型 / 推理强度 / 审批策略 / 能力调度档位 / 联网搜索胶囊 + 图片附件 + 发送/停止。
+// Codex 风格输入区：模型 / 推理强度 / 审批策略 / 能力调度档位 / 联网搜索 + 图片附件 + 发送/停止。
+// 控件全部是无底色文字；下拉用自绘菜单（不用原生 <select>）。
+// 模型下拉按供应商分组：直接选其它供应商的模型会同时切换当前供应商方案。
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { InteractiveTiers } from '@core/common/InteractiveTiers'
 import {
   CODEX_APPROVAL_OPTIONS,
@@ -8,13 +11,118 @@ import {
 } from '@core/model/CodexProfile'
 import { useStore, modeLabel } from '../store'
 import type { CodexSettingsDto } from '@ipc/contract'
-import { IconArrowUp, IconChevronDown, IconGlobe, IconImage, IconStop, IconClose } from '../icons'
+import { IconArrowUp, IconCheck, IconChevronDown, IconGlobe, IconImage, IconStop, IconClose } from '../icons'
 
-function profileOf(codex: CodexSettingsDto) {
-  return codex.profiles.find((p) => p.id === codex.activeProfileId) ?? codex.profiles[0]
+export interface ComposerMenuItem {
+  id: string
+  label: string
 }
 
-export function CodexComposer() {
+export interface ComposerMenuGroup {
+  label?: string
+  items: ComposerMenuItem[]
+}
+
+type MenuName = 'model' | 'tier' | 'effort' | 'approval'
+
+function Menu({
+  trigger,
+  title,
+  groups,
+  value,
+  onChange,
+  align = 'left',
+  defaultOpen = false
+}: {
+  trigger: ReactNode
+  title?: string
+  groups: ComposerMenuGroup[]
+  value: string
+  onChange(id: string): void
+  align?: 'left' | 'right'
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onDown = (event: MouseEvent): void => {
+      if (ref.current !== null && !ref.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div className="cx-menu" ref={ref}>
+      <button
+        type="button"
+        className="cx-pill cx-menu__trigger"
+        title={title}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-open={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="cx-menu__trigger-label">{trigger}</span>
+        <span className="cx-menu__caret">
+          <IconChevronDown size={11} />
+        </span>
+      </button>
+      {open ? (
+        <div className="cx-menu__pop" role="listbox" data-align={align}>
+          {groups.map((group, gi) => (
+            <div className="cx-menu__group" key={'group-' + String(gi)}>
+              {group.label !== undefined && group.label !== '' ? (
+                <div className="cx-menu__label">{group.label}</div>
+              ) : null}
+              {group.items.map((item) => {
+                const active = item.id === value
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className="cx-menu__option"
+                    data-active={active}
+                    onClick={() => {
+                      setOpen(false)
+                      onChange(item.id)
+                    }}
+                  >
+                    <span className="cx-menu__option-label">{item.label}</span>
+                    {active ? (
+                      <span className="cx-menu__check">
+                        <IconCheck size={13} />
+                      </span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function CodexComposer({ initialMenu }: { initialMenu?: MenuName } = {}) {
   const mode = useStore((s) => s.mode)
   const running = useStore((s) => s.running)
   const settings = useStore((s) => s.settings)
@@ -33,7 +141,9 @@ export function CodexComposer() {
   const lastDraftAt = useRef(0)
 
   const codex = settings?.codex
-  const profile = codex !== undefined && codex !== null ? profileOf(codex) : undefined
+  const profile = codex !== undefined && codex !== null
+    ? codex.profiles.find((p) => p.id === codex.activeProfileId) ?? codex.profiles[0]
+    : undefined
 
   useEffect(() => {
     if (pendingDraft !== null && pendingDraft.at !== lastDraftAt.current) {
@@ -63,16 +173,23 @@ export function CodexComposer() {
     await saveCodexSettings({ ...codex, ...partial })
   }
 
-  async function selectModel(model: string): Promise<void> {
-    if (codex === undefined || codex === null || profile === undefined) {
+  /** 选模型：modelKey = `<profileId>::<model>`；跨供应商时同时切换当前方案 */
+  async function selectModel(modelKey: string): Promise<void> {
+    if (codex === undefined || codex === null) {
       return
     }
+    const sep = modelKey.lastIndexOf('::')
+    if (sep <= 0) {
+      return
+    }
+    const profileId = modelKey.slice(0, sep)
+    const model = modelKey.slice(sep + 2)
     const profiles = codex.profiles.map((p) =>
-      p.id === profile.id
+      p.id === profileId
         ? { ...p, model, models: p.models.indexOf(model) >= 0 ? p.models : [model, ...p.models] }
         : p
     )
-    await patch({ profiles })
+    await patch({ profiles, activeProfileId: profileId })
   }
 
   async function selectTier(tierId: string): Promise<void> {
@@ -90,11 +207,45 @@ export function CodexComposer() {
     setText('')
   }
 
-  const placeholder =
-    mode === 'interactive'
-      ? '描述你想要的界面、问题或数据（一句话即可生成可交互界面）…'
-      : '让 Codex 帮你完成工作区里的任务…（Enter 发送，Shift+Enter 换行）'
+  const placeholder = mode === 'interactive' ? '描述你想要的界面、问题或数据…' : '让 Codex 帮你完成任务…'
   const tier = InteractiveTiers.byId(codex?.interactiveTier ?? InteractiveTiers.DEFAULT_ID)
+
+  // 模型菜单：按供应商方案分组，可直接跨供应商选模型
+  const modelGroups: ComposerMenuGroup[] = (codex?.profiles ?? []).map((p) => {
+    const models = p.models.length > 0 ? p.models : p.model !== '' ? [p.model] : []
+    return {
+      label: p.name + (p.id === codex?.activeProfileId ? ' · 当前' : ''),
+      items: models.map((m) => ({ id: p.id + '::' + m, label: m }))
+    }
+  })
+  const modelValue = profile !== undefined ? profile.id + '::' + profile.model : ''
+
+  const interactiveEffort = codex?.interactiveEffort ?? 'low'
+  const workEffort = codex?.workEffort ?? 'high'
+  const effortLabel = (id: string): string => {
+    const found =
+      mode === 'interactive'
+        ? CODEX_INTERACTIVE_EFFORTS.find((o) => o.id === id)
+        : CODEX_EFFORT_OPTIONS.find((o) => o.id === id)
+    return `推理 · ${found !== undefined ? found.label : id}`
+  }
+  const effortGroups: ComposerMenuGroup[] = [
+    {
+      items: (mode === 'interactive' ? CODEX_INTERACTIVE_EFFORTS : CODEX_EFFORT_OPTIONS).map((o) => ({
+        id: o.id,
+        label: `推理 · ${o.label}`
+      }))
+    }
+  ]
+
+  const approvalPolicy = codex?.approvalPolicy ?? 'on-request'
+  const approvalLabel = (() => {
+    const found = CODEX_APPROVAL_OPTIONS.find((o) => o.id === approvalPolicy)
+    return `审批 · ${found !== undefined ? found.label : approvalPolicy}`
+  })()
+  const approvalGroups: ComposerMenuGroup[] = [
+    { items: CODEX_APPROVAL_OPTIONS.map((o) => ({ id: o.id, label: `审批 · ${o.label}` })) }
+  ]
 
   return (
     <div className="cx-composer">
@@ -147,85 +298,56 @@ export function CodexComposer() {
           </button>
 
           {profile !== undefined ? (
-            <label className="cx-pill cx-pill--select" title={`供应商：${profile.name}`}>
-              <select value={profile.model} onChange={(e) => void selectModel(e.target.value)}>
-                {(profile.models.length > 0 ? profile.models : [profile.model]).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <span className="cx-pill__caret">
-                <IconChevronDown size={11} />
-              </span>
-            </label>
+            <Menu
+              title={`模型（${profile.name}）：点开可切换任意供应商的模型`}
+              trigger={profile.model}
+              groups={modelGroups}
+              value={modelValue}
+              onChange={(id) => void selectModel(id)}
+              defaultOpen={initialMenu === 'model'}
+            />
           ) : (
             <span className="cx-pill cx-pill--warn">未配置供应商</span>
           )}
 
           {mode === 'interactive' ? (
             <>
-              <label className="cx-pill cx-pill--select" title={`能力调度档位：${tier.name}（${tier.tagline}）`}>
-                <select value={codex?.interactiveTier ?? InteractiveTiers.DEFAULT_ID} onChange={(e) => void selectTier(e.target.value)}>
-                  {InteractiveTiers.ALL.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-                <span className="cx-pill__caret">
-                  <IconChevronDown size={11} />
-                </span>
-              </label>
-              <label className="cx-pill cx-pill--select" title="交互模式推理强度">
-                <select
-                  value={codex?.interactiveEffort ?? 'low'}
-                  onChange={(e) => void patch({ interactiveEffort: e.target.value })}
-                >
-                  {CODEX_INTERACTIVE_EFFORTS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      推理 · {o.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="cx-pill__caret">
-                  <IconChevronDown size={11} />
-                </span>
-              </label>
+              <Menu
+                title={`能力调度档位：${tier.name}（${tier.tagline}）`}
+                trigger={tier.name}
+                groups={[{ items: InteractiveTiers.ALL.map((t) => ({ id: t.id, label: t.name })) }]}
+                value={codex?.interactiveTier ?? InteractiveTiers.DEFAULT_ID}
+                onChange={(id) => void selectTier(id)}
+                defaultOpen={initialMenu === 'tier'}
+              />
+              <Menu
+                title="交互模式推理强度"
+                trigger={effortLabel(interactiveEffort)}
+                groups={effortGroups}
+                value={interactiveEffort}
+                onChange={(id) => void patch({ interactiveEffort: id })}
+                defaultOpen={initialMenu === 'effort'}
+              />
             </>
           ) : (
-            <label className="cx-pill cx-pill--select" title="工作模式推理强度">
-              <select
-                value={codex?.workEffort ?? 'high'}
-                onChange={(e) => void patch({ workEffort: e.target.value })}
-              >
-                {CODEX_EFFORT_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    推理 · {o.label}
-                  </option>
-                ))}
-              </select>
-              <span className="cx-pill__caret">
-                <IconChevronDown size={11} />
-              </span>
-            </label>
+            <Menu
+              title="工作模式推理强度"
+              trigger={effortLabel(workEffort)}
+              groups={effortGroups}
+              value={workEffort}
+              onChange={(id) => void patch({ workEffort: id })}
+              defaultOpen={initialMenu === 'effort'}
+            />
           )}
 
-          <label className="cx-pill cx-pill--select" title="审批策略（Codex 何时向你请求批准）">
-            <select
-              value={codex?.approvalPolicy ?? 'on-request'}
-              onChange={(e) => void patch({ approvalPolicy: e.target.value })}
-            >
-              {CODEX_APPROVAL_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id} title={o.hint}>
-                  审批 · {o.label}
-                </option>
-              ))}
-            </select>
-            <span className="cx-pill__caret">
-              <IconChevronDown size={11} />
-            </span>
-          </label>
+          <Menu
+            title="审批策略（Codex 何时向你请求批准）"
+            trigger={approvalLabel}
+            groups={approvalGroups}
+            value={approvalPolicy}
+            onChange={(id) => void patch({ approvalPolicy: id })}
+            defaultOpen={initialMenu === 'approval'}
+          />
 
           <button
             type="button"
@@ -268,12 +390,6 @@ export function CodexComposer() {
             <IconArrowUp size={15} />
           </button>
         </div>
-      </div>
-      <div className="cx-composer__hint">
-        {mode === 'interactive'
-          ? `交互模式 · ${tier.name}档 — 输出会渲染为可交互界面`
-          : '工作模式 — Codex 原生工具循环 + Office Studio（run_python）'}
-        {running ? ' · 运行中，继续输入会作为插话发送给 Codex' : ''}
       </div>
     </div>
   )

@@ -110,51 +110,37 @@ export function ReleaseNotesPanel(props: ReleaseNotesPanelProps = {}) {
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [selected])
 
-  // ===== 列表视图：标题 + 摘要 + 全部版本篇数 ===== 
+  // ===== 列表视图：全部版本（标题 / 简介由设置页子页头提供） =====
   if (selected === null) {
     return (
       <div className="settings-release">
-        <section className="settings-card settings-release__hero">
-          <div className="settings-release__hero-head">
-            <span className="settings-release__hero-icon" aria-hidden="true">
-              <IconFile size={28} />
-            </span>
-            <div className="settings-release__hero-copy">
-              <h3>更新日志</h3>
-              <p>各版本发布说明按从新到旧排列；内容统一取自鸿蒙版三端发布说明，自首个包含电脑版的版本开始收录。点开任意版本可在应用内阅读全文。</p>
-            </div>
-          </div>
-        </section>
-
         <div className="settings-release__count">{`全部版本 · ${RELEASE_NOTES_COUNT} 篇`}</div>
 
-        <section className="settings-card settings-release__card">
-          <div className="settings-release__list">
-            {RELEASE_NOTES.map((item, index) => (
-              <Fragment key={item.file}>
-                {index > 0 ? <div className="settings-release__divider" /> : null}
-                <button
-                  type="button"
-                  className="settings-release__row"
-                  data-file={item.file}
-                  onClick={() => openItem(item)}
-                >
-                  <span className="settings-release__row-icon" aria-hidden="true">
-                    <IconFile size={19} />
-                  </span>
-                  <span className="settings-release__row-copy">
-                    <span className="settings-release__row-title">{item.title}</span>
-                    <span className="settings-release__row-summary">{item.summary}</span>
-                    <span className="settings-release__row-meta">{dateLabel(item.date)}</span>
-                  </span>
-                  <span className="settings-release__row-chevron" aria-hidden="true">
-                    <IconChevronRight size={16} />
-                  </span>
-                </button>
-              </Fragment>
-            ))}
-          </div>
-        </section>
+        <div className="settings-release__list">
+          {RELEASE_NOTES.map((item, index) => (
+            <Fragment key={item.file}>
+              {index > 0 ? <div className="settings-release__divider" /> : null}
+              <button
+                type="button"
+                className="settings-release__row"
+                data-file={item.file}
+                onClick={() => openItem(item)}
+              >
+                <span className="settings-release__row-icon" aria-hidden="true">
+                  <IconFile size={17} />
+                </span>
+                <span className="settings-release__row-copy">
+                  <span className="settings-release__row-title">{item.title}</span>
+                  <span className="settings-release__row-summary">{item.summary}</span>
+                  <span className="settings-release__row-meta">{dateLabel(item.date)}</span>
+                </span>
+                <span className="settings-release__row-chevron" aria-hidden="true">
+                  <IconChevronRight size={16} />
+                </span>
+              </button>
+            </Fragment>
+          ))}
+        </div>
       </div>
     )
   }
@@ -177,7 +163,7 @@ export function ReleaseNotesPanel(props: ReleaseNotesPanelProps = {}) {
         <span className="settings-release__detaildate">{dateLabel(selected.date)}</span>
       </div>
 
-      <section className="settings-card settings-release__doc">
+      <section className="settings-release__doc">
         {loading ? (
           <div className="settings-release__state" aria-live="polite">
             <span className="spinner spinner--sm" aria-hidden="true" />

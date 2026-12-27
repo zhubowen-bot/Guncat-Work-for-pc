@@ -14,6 +14,8 @@
 import { useEffect, useState } from 'react'
 import type { TableOcrImageDto, TableOcrResultDto } from '@ipc/contract'
 import { useStore } from '../store'
+import { tableOcrProfile } from '@core/model/CodexProfile'
+import { DropSelect } from './DropSelect'
 import { IconClose, IconCopy, IconImage, IconTable } from '../icons'
 
 const PREF_MODEL = 'table_ocr_provider'
@@ -68,14 +70,13 @@ export function TableOcrPanel({
           <div className="field field--row">
             <div>
               <label>识别模型</label>
-              <select value={model} onChange={(e) => onModelChange(e.target.value)}>
-                {models.length === 0 ? <option value="">（先在设置里配置 API）</option> : null}
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
+              <DropSelect
+                value={model}
+                options={models.map((m) => ({ value: m.id, label: m.label }))}
+                onChange={onModelChange}
+                placeholder={models.length === 0 ? '（先在设置里配置 API）' : '选择识别模型'}
+                ariaLabel="识别模型"
+              />
             </div>
             <div>
               <label>图片</label>
@@ -174,8 +175,10 @@ export function TableOcrDialog() {
   const [busy, setBusy] = useState(false)
 
   const ocr = settings?.codex?.tableOcr
+  // 复用供应商方案：下拉里列出当前识别模型 + 所选方案的模型列表，可直接切换
+  const ocrProfile = settings?.codex !== undefined && settings?.codex !== null ? tableOcrProfile(settings.codex) : undefined
   const models: Array<{ id: string; label: string }> = []
-  for (const raw of [ocr?.model ?? '', ...(ocr?.models ?? [])]) {
+  for (const raw of [ocr?.model ?? '', ...(ocrProfile?.models ?? []), ...(ocr?.models ?? [])]) {
     const name = raw.trim()
     if (name !== '' && !models.some((o) => o.id === name)) {
       models.push({ id: name, label: name })

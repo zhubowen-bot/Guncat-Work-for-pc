@@ -54,12 +54,12 @@ export function LegalPanel() {
       </div>
 
       {LEGAL_DOCS.map((doc) => (
-        <section className="settings-card settings-legal__doc" key={doc.id} data-doc={doc.id}>
-          <div className="settings-card__head">
-            <h3 className="settings-card__title">{doc.title}</h3>
-            <p className="settings-card__desc">{doc.summary}</p>
+        <section className="settings-legal__doc" key={doc.id} data-doc={doc.id}>
+          <div className="settings-legal__doc-head">
+            <h3>{doc.title}</h3>
+            <p>{doc.summary}</p>
           </div>
-          <div className="settings-card__body">
+          <div className="settings-legal__doc-body">
             <div className="msg__body settings-md settings-legal__markdown">
               <Markdown text={doc.body} />
             </div>

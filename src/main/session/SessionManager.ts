@@ -92,7 +92,7 @@ import { UsagePricing } from '@core/usage/UsagePricing'
 import { UsageDayDetailView } from '@core/usage/UsageLedger'
 import { image } from '@core/platform/kit/ImageKit'
 import { CodexService, type CodexUsageRecord } from '../codex/CodexService'
-import { activeCodexProfile } from '@core/model/CodexProfile'
+import { activeCodexProfile, tableOcrProfile } from '@core/model/CodexProfile'
 
 import type {
   AgentDto,
@@ -3698,26 +3698,36 @@ export class SessionManager {
   async tableOcrConfig(model: string): Promise<MultimodalConfig> {
     const ctx: Context = this.ctx()
     const wanted: string = model.trim()
-    const ocr = this.codexService().getSettings().tableOcr
+    const settings = this.codexService().getSettings()
+    const ocr = settings.tableOcr
     const cfg: MultimodalConfig = MultimodalConfig.default()
     cfg.preparseEnabled = false
+    // 1) 复用供应商方案（表格识别不再单独维护 Base URL / API Key）
+    const profile = tableOcrProfile(settings)
+    if (profile !== undefined && profile.baseUrl.trim() !== '' && profile.apiKey.trim() !== '') {
+      cfg.baseUrl = profile.baseUrl
+      cfg.apiKey = profile.apiKey
+      cfg.model = wanted !== '' ? wanted : ocr.model || profile.model
+      return cfg
+    }
+    // 2) 旧版独立表格识别配置（升级前填过 apiKey 的仍可用）
     if (ocr.apiKey.trim() !== '') {
       cfg.baseUrl = ocr.baseUrl
       cfg.apiKey = ocr.apiKey
       cfg.model = wanted !== '' ? wanted : ocr.model
       return cfg
     }
-    // 兼容旧多模态配置里仍留有 Key 的用户（不丢老配置，但设置页只展示新的表格识别配置）
+    // 3) 兼容旧多模态配置里仍留有 Key 的用户
     const mm: MultimodalConfig = await StorageManager.loadMultimodalConfig(ctx).catch(
       (): MultimodalConfig => MultimodalConfig.default()
     )
     if (mm.apiKey !== '') {
-      cfg.baseUrl = ocr.baseUrl || mm.baseUrl
+      cfg.baseUrl = profile?.baseUrl || ocr.baseUrl || mm.baseUrl
       cfg.apiKey = mm.apiKey
       cfg.model = wanted !== '' ? wanted : (ocr.model || mm.model)
       return cfg
     }
-    throw new Error('请先在「设置 → 表格识别」里配置视觉模型 API Key')
+    throw new Error('请先在「设置 → 表格识别」选择供应商方案并填写识别模型（或先在「供应商与模型」里配置 API Key）')
   }
 
   /**

@@ -1,9 +1,10 @@
 // 9.0 设置页（Codex 方案）。
 //
 // 导航：
-//   引擎：供应商与模型（多供应商预置 + 自定义 API 快捷填写）/ 高级参数与安全 / 个性化指令 / 能力调度
+//   通用：外观 / 数据与存储
+//   引擎：供应商与模型（多供应商预置 + 自定义 API 快捷填写，配置在列表项内展开）/ 高级参数与安全 / 个性化指令 / 能力调度
 //   工具：表格识别 / 语音 / AI生成标识
-//   关于：Codex 引擎 / 更新日志 / 合规与许可
+//   关于：关于 Guncat Work（内收 Codex 引擎 / 更新日志 / 合规与许可三个子页）
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Constants } from '@core/common/Constants'
@@ -14,7 +15,8 @@ import {
   CODEX_INTERACTIVE_EFFORTS,
   CODEX_SANDBOX_OPTIONS,
   CODEX_WEBSEARCH_OPTIONS,
-  defaultTableOcrConfig
+  defaultTableOcrConfig,
+  tableOcrProfile
 } from '@core/model/CodexProfile'
 import {
   CODEX_PROVIDER_PRESETS,
@@ -27,10 +29,13 @@ import { useSpeech } from '../speech/speechStore'
 import { ReleaseNotesPanel } from './ReleaseNotesPanel'
 import { APP_ICON_SRC } from './AgentGlyph'
 import { LegalPanel } from './LegalPanel'
+import { DropSelect } from './DropSelect'
 import {
   IconArrowLeft,
   IconBrain,
   IconCheck,
+  IconChevronDown,
+  IconChevronRight,
   IconCode,
   IconEye,
   IconFile,
@@ -59,9 +64,9 @@ type TabId =
   | 'voice'
   | 'aigc'
   | 'about'
-  | 'engine'
-  | 'releases'
-  | 'legal'
+
+/** 关于页里的三个子页（收拢在「关于 Guncat Work」之下，不再作为根菜单） */
+type AboutSub = 'engine' | 'releases' | 'legal'
 
 interface NavItem {
   id: TabId
@@ -96,14 +101,42 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
   },
   {
     label: '关于',
-    items: [
-      { id: 'about', label: '关于 Guncat Work', icon: <IconInfo size={16} /> },
-      { id: 'engine', label: 'Codex 引擎', icon: <IconCode size={16} /> },
-      { id: 'releases', label: '更新日志', icon: <IconList size={16} /> },
-      { id: 'legal', label: '合规与许可', icon: <IconInfo size={16} /> }
-    ]
+    items: [{ id: 'about', label: '关于 Guncat Work', icon: <IconInfo size={16} /> }]
   }
 ]
+
+const ABOUT_SUBS: Array<{ id: AboutSub; label: string; desc: string; icon: ReactNode }> = [
+  {
+    id: 'engine',
+    label: 'Codex 引擎',
+    desc: '内置 Codex CLI（app-server）的运行状态与独立配置目录',
+    icon: <IconCode size={17} />
+  },
+  {
+    id: 'releases',
+    label: '更新日志',
+    desc: '各版本发布说明，可在应用内阅读全文',
+    icon: <IconList size={17} />
+  },
+  {
+    id: 'legal',
+    label: '合规与许可',
+    desc: 'AI 生成内容标识说明与第三方组件许可',
+    icon: <IconInfo size={17} />
+  }
+]
+
+const ABOUT_SUB_META: Record<AboutSub, { title: string; desc: string }> = {
+  engine: { title: 'Codex 引擎', desc: '内置 Codex CLI（app-server）的运行状态与独立配置目录。' },
+  releases: {
+    title: '更新日志',
+    desc: '各版本发布说明按从新到旧排列；内容统一取自鸿蒙版三端发布说明，自首个包含电脑版的版本开始收录。点开任意版本可在应用内阅读全文。'
+  },
+  legal: {
+    title: '合规与许可',
+    desc: '只读说明：AI 生成内容标识说明与第三方组件许可，不构成隐私政策、用户协议或未成年人保护条款。'
+  }
+}
 
 const THEME_OPTIONS: Array<{ id: ThemeMode; label: string; desc: string }> = [
   { id: 'system', label: '跟随系统', desc: '跟随 Windows 的浅色 / 深色设置自动切换' },
@@ -143,7 +176,7 @@ const TAB_TITLES: Record<TabId, { title: string; desc: string }> = {
   },
   advanced: {
     title: '高级参数与安全',
-    desc: '工作模式的默认推理强度、Codex 的审批策略、沙箱模式与内置联网搜索。模型/推理强度/审批也能在输入区底部胶囊里临时切换。'
+    desc: '工作模式的默认推理强度、Codex 的审批策略、沙箱模式与内置联网搜索。模型 / 推理强度 / 审批也可以在输入区底部临时切换。'
   },
   personal: {
     title: '个性化指令',
@@ -155,17 +188,14 @@ const TAB_TITLES: Record<TabId, { title: string; desc: string }> = {
   },
   tableocr: {
     title: '表格识别',
-    desc: '独立视觉模型配置（OpenAI 兼容 /chat/completions），识别图片中的表格并输出 HTML。不经过 Codex 引擎。'
+    desc: '复用「供应商与模型」里配置好的方案与 API Key，识别图片中的表格并输出 HTML（OpenAI 兼容 /chat/completions，不经过 Codex 引擎）。'
   },
   voice: { title: '语音', desc: '回答自动朗读开关（朗读引擎与音色由系统提供）。' },
   aigc: {
     title: 'AI生成标识',
     desc: '控制导出产物与界面中的显式 / 隐式 AI 标识；默认关闭，只影响之后新生成、复制或导出的内容。'
   },
-  about: { title: '关于 Guncat Work', desc: '' },
-  engine: { title: 'Codex 引擎', desc: '内置 Codex CLI（app-server）的运行状态与独立配置目录。' },
-  releases: { title: '更新日志', desc: '' },
-  legal: { title: '合规与许可', desc: '' }
+  about: { title: '关于 Guncat Work', desc: '' }
 }
 
 function cloneSettings(codex: CodexSettingsDto): CodexSettingsDto {
@@ -192,18 +222,22 @@ function profileFromPreset(preset: CodexProviderPreset): CodexProfileDto {
   }
 }
 
+function profileTagLabel(p: CodexProfileDto): string {
+  const preset = CODEX_PROVIDER_PRESETS.find((x) => x.id === p.presetId)
+  return preset !== undefined ? presetCategoryLabel(preset.category) : '自定义'
+}
+
+/** 供应商方案配置字段（展开在列表项内部，不再是一大块固定卡片） */
 function ProfileEditor({
   profile,
   onChange,
   onSave,
-  dirty,
-  onDelete
+  dirty
 }: {
   profile: CodexProfileDto
   onChange(patch: Partial<CodexProfileDto>): void
   onSave(): void
   dirty: boolean
-  onDelete(): void
 }) {
   const preset = CODEX_PROVIDER_PRESETS.find((p) => p.id === profile.presetId)
   const [showKey, setShowKey] = useState(false)
@@ -228,38 +262,19 @@ function ProfileEditor({
   }
 
   return (
-    <div className="settings-card">
-      <div className="settings-card__head">
-        <div>
-          <div className="settings-card__title">
-            {profile.name || '未命名方案'}
-            {preset !== undefined ? (
-              <span className="cx-tag">{presetCategoryLabel(preset.category)}</span>
-            ) : (
-              <span className="cx-tag">自定义</span>
-            )}
-          </div>
-          <div className="settings-card__desc">
-            {preset !== undefined && preset.websiteUrl !== '' ? (
-              <button
-                type="button"
-                className="cx-link"
-                onClick={() => window.open(preset.apiKeyUrl !== '' ? preset.apiKeyUrl : preset.websiteUrl, '_blank', 'noopener')}
-              >
-                获取 API Key / 官网
-              </button>
-            ) : (
-              '自定义 OpenAI 兼容（Responses API）端点'
-            )}
-          </div>
+    <div className="cx-profile-item__editor">
+      {preset !== undefined && preset.websiteUrl !== '' ? (
+        <div className="cx-profile-item__linkrow">
+          <button
+            type="button"
+            className="cx-link"
+            onClick={() => window.open(preset.apiKeyUrl !== '' ? preset.apiKeyUrl : preset.websiteUrl, '_blank', 'noopener')}
+          >
+            获取 API Key / 官网
+          </button>
         </div>
-        <button type="button" className="btn btn--sm btn--danger" onClick={onDelete}>
-          <IconTrash size={13} />
-          删除方案
-        </button>
-      </div>
-      <div className="settings-card__body">
-        <div className="settings-form">
+      ) : null}
+      <div className="settings-form">
         <div className="field">
           <label>方案名称</label>
           <input value={profile.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="例如：DeepSeek 主方案" />
@@ -293,13 +308,12 @@ function ProfileEditor({
         </div>
         <div className="field">
           <label>当前模型</label>
-          <select value={profile.model} onChange={(e) => onChange({ model: e.target.value })}>
-            {(profile.models.length > 0 ? profile.models : [profile.model]).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+          <DropSelect
+            value={profile.model}
+            options={(profile.models.length > 0 ? profile.models : [profile.model]).map((m) => ({ value: m, label: m }))}
+            onChange={(v) => onChange({ model: v })}
+            ariaLabel="当前模型"
+          />
         </div>
         <div className="field">
           <label>可选模型列表（每行一个）</label>
@@ -317,13 +331,16 @@ function ProfileEditor({
             {dirty ? '保存并应用' : '已保存'}
           </button>
         </div>
-        </div>
       </div>
     </div>
   )
 }
 
-export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
+export function CodexSettings({
+  initialTab,
+  initialAboutSub,
+  initialExpandedProfileId
+}: { initialTab?: TabId; initialAboutSub?: AboutSub; initialExpandedProfileId?: string } = {}) {
   const settings = useStore((s) => s.settings)
   const saveCodexSettings = useStore((s) => s.saveCodexSettings)
   const reloadSettings = useStore((s) => s.reloadSettings)
@@ -337,11 +354,13 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
   const setThemeMode = useStore((s) => s.setThemeMode)
 
   const [activeTab, setActiveTab] = useState<TabId>(initialTab ?? 'providers')
+  const [aboutSub, setAboutSub] = useState<AboutSub | null>(initialAboutSub ?? null)
+  const [expandedProfileId, setExpandedProfileId] = useState<string | null>(initialExpandedProfileId ?? null)
   const [draft, setDraft] = useState<CodexSettingsDto | null>(null)
   const [dirty, setDirty] = useState(false)
   const [presetSearch, setPresetSearch] = useState('')
   const [presetCategory, setPresetCategory] = useState('all')
-  const [ocrDraft, setOcrDraft] = useState<{ baseUrl: string; apiKey: string; model: string; modelsText: string } | null>(null)
+  const [ocrDraft, setOcrDraft] = useState<{ profileId: string; model: string } | null>(null)
   const [personalDraft, setPersonalDraft] = useState('')
   const [storageInfo, setStorageInfo] = useState<StorageInfoDto | null>(null)
   const [storageError, setStorageError] = useState('')
@@ -362,12 +381,7 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
       initializedRef.current = true
       setPersonalDraft(serverCodex.personalInstructions)
       const ocr = serverCodex.tableOcr ?? defaultTableOcrConfig()
-      setOcrDraft({
-        baseUrl: ocr.baseUrl,
-        apiKey: ocr.apiKey,
-        model: ocr.model,
-        modelsText: ocr.models.join('\n')
-      })
+      setOcrDraft({ profileId: ocr.profileId ?? '', model: ocr.model })
     }
   }, [serverCodex])
 
@@ -413,8 +427,15 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
   }, [activeTab])
 
   const codex = draft ?? serverCodex
-  const activeProfile =
-    codex !== null ? codex.profiles.find((p) => p.id === codex.activeProfileId) ?? codex.profiles[0] : undefined
+  // 无头 SSR（render-check）不跑 useEffect：用 serverCodex 即时派生草稿，界面与运行时一致
+  const ocrState =
+    ocrDraft ??
+    (serverCodex !== null
+      ? {
+          profileId: serverCodex.tableOcr?.profileId ?? '',
+          model: serverCodex.tableOcr?.model ?? defaultTableOcrConfig().model
+        }
+      : null)
 
   const categories = useMemo(() => {
     const set = new Set<string>()
@@ -473,6 +494,7 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
       } else {
         pushNotice('info', `当前方案已是：${existing.name}`)
       }
+      setExpandedProfileId(existing.id)
       return
     }
     const profile = profileFromPreset(preset)
@@ -483,7 +505,8 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
     }
     setDraft(next)
     setDirty(true)
-    pushNotice('info', `已填入预设「${preset.name}」，请在下方补上 API Key 后保存`)
+    setExpandedProfileId(profile.id)
+    pushNotice('info', `已填入预设「${preset.name}」，请补上 API Key 后保存`)
   }
 
   async function addCustomProfile(): Promise<void> {
@@ -506,6 +529,18 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
     }
     setDraft(next)
     setDirty(true)
+    setExpandedProfileId(profile.id)
+  }
+
+  /** 点击方案行：切换当前方案并展开 / 收起它的配置 */
+  function toggleProfile(id: string): void {
+    if (codex === null) {
+      return
+    }
+    if (codex.activeProfileId !== id) {
+      selectProfile(id)
+    }
+    setExpandedProfileId((prev) => (prev === id ? null : id))
   }
 
   function selectProfile(id: string): void {
@@ -534,6 +569,7 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
     const activeProfileId =
       codex.activeProfileId === id ? (profiles[0]?.id ?? '') : codex.activeProfileId
     await apply({ ...cloneSettings(codex), profiles, activeProfileId })
+    setExpandedProfileId((prev) => (prev === id ? null : prev))
   }
 
   async function saveDraft(): Promise<void> {
@@ -589,7 +625,12 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                   className="settings-nav__item"
                   data-active={item.id === activeTab}
                   aria-current={item.id === activeTab ? 'page' : undefined}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setActiveTab(item.id)
+                    if (item.id === 'about') {
+                      setAboutSub(null)
+                    }
+                  }}
                 >
                   <span className="settings-nav__icon">{item.icon}</span>
                   <span className="settings-nav__label-text">{item.label}</span>
@@ -607,7 +648,16 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
 
       <main className="settings-main">
         <div className="settings-content">
-          {activeTab !== 'releases' && tabMeta.title !== '' ? (
+          {activeTab === 'about' && aboutSub !== null ? (
+            <div className="settings-content__head">
+              <button type="button" className="settings-subhead__back" onClick={() => setAboutSub(null)}>
+                <IconArrowLeft size={15} />
+                返回关于
+              </button>
+              <h2>{ABOUT_SUB_META[aboutSub].title}</h2>
+              {ABOUT_SUB_META[aboutSub].desc !== '' ? <p>{ABOUT_SUB_META[aboutSub].desc}</p> : null}
+            </div>
+          ) : tabMeta.title !== '' ? (
             <div className="settings-content__head">
               <div>
                 <h2>{tabMeta.title}</h2>
@@ -629,7 +679,7 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                         <div>
                           <div className="settings-card__title">已保存的方案</div>
                           <div className="settings-card__desc">
-                            点击切换当前生效的供应商方案（方案、模型、每一轮对话的请求依次生效）。
+                            点方案行切换当前生效的供应商并在行内展开配置（方案、模型、每一轮对话的请求依次生效）。
                           </div>
                         </div>
                         <button type="button" className="btn btn--sm" onClick={() => void addCustomProfile()}>
@@ -641,58 +691,76 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                           <div className="settings-note">还没有方案：从下方「预置服务商」里点一个，或点「+ 新建自定义」。</div>
                         ) : (
                           <div className="cx-profile-list">
-                            {codex.profiles.map((p) => (
-                              <div
-                                key={p.id}
-                                className="cx-profile-item"
-                                data-active={p.id === codex.activeProfileId}
-                              >
-                                <button type="button" className="cx-profile-item__main" onClick={() => selectProfile(p.id)}>
-                                  <span className="cx-profile-item__name">
-                                    {p.id === codex.activeProfileId ? <IconCheck size={13} /> : null}
-                                    {p.name}
-                                  </span>
-                                  <span className="cx-profile-item__meta">
-                                    {p.model || '未选模型'} · {p.apiKey === '' ? '未填 Key' : '已填 Key'} · {p.baseUrl}
-                                  </span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cx-iconbtn"
-                                  title="删除方案"
-                                  onClick={() => void deleteProfile(p.id)}
+                            {codex.profiles.map((p) => {
+                              const open = expandedProfileId === p.id
+                              return (
+                                <div
+                                  key={p.id}
+                                  className="cx-profile-item"
+                                  data-active={p.id === codex.activeProfileId}
+                                  data-open={open}
                                 >
-                                  <IconTrash size={13} />
-                                </button>
-                              </div>
-                            ))}
+                                  <div className="cx-profile-item__bar">
+                                    <button
+                                      type="button"
+                                      className="cx-profile-item__main"
+                                      aria-expanded={open}
+                                      onClick={() => toggleProfile(p.id)}
+                                    >
+                                      <span className="cx-profile-item__name">
+                                        {p.id === codex.activeProfileId ? <IconCheck size={13} /> : null}
+                                        {p.name}
+                                        <span className="cx-tag">{profileTagLabel(p)}</span>
+                                      </span>
+                                      <span className="cx-profile-item__meta">
+                                        {p.model || '未选模型'} · {p.apiKey === '' ? '未填 Key' : '已填 Key'} ·{' '}
+                                        {p.baseUrl || '未填 Base URL'}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="cx-iconbtn cx-profile-item__chev"
+                                      title={open ? '收起配置' : '展开配置'}
+                                      aria-label={open ? '收起配置' : '展开配置'}
+                                      aria-expanded={open}
+                                      onClick={() => setExpandedProfileId(open ? null : p.id)}
+                                    >
+                                      <IconChevronDown size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="cx-iconbtn"
+                                      title="删除方案"
+                                      onClick={() => void deleteProfile(p.id)}
+                                    >
+                                      <IconTrash size={13} />
+                                    </button>
+                                  </div>
+                                  {open ? (
+                                    <ProfileEditor
+                                      profile={p}
+                                      dirty={dirty}
+                                      onChange={(patch) => {
+                                        editDraft((d) => {
+                                          const target = d.profiles.find((x) => x.id === p.id)
+                                          if (target !== undefined) {
+                                            Object.assign(target, patch)
+                                            if (patch.model !== undefined && target.models.indexOf(patch.model) < 0) {
+                                              target.models = [patch.model, ...target.models]
+                                            }
+                                          }
+                                        })
+                                      }}
+                                      onSave={() => void saveDraft()}
+                                    />
+                                  ) : null}
+                                </div>
+                              )
+                            })}
                           </div>
                         )}
                       </div>
                     </div>
-
-                    {activeProfile !== undefined ? (
-                      <ProfileEditor
-                        profile={activeProfile}
-                        dirty={dirty}
-                        onChange={(patch) => {
-                          editDraft((d) => {
-                            const target = d.profiles.find((p) => p.id === activeProfile.id)
-                            if (target !== undefined) {
-                              Object.assign(target, patch)
-                              if (patch.model !== undefined && target.models.indexOf(patch.model) < 0) {
-                                target.models = [patch.model, ...target.models]
-                              }
-                              if (patch.baseUrl !== undefined && target.presetId !== 'custom') {
-                                // 手改地址仍保留预设元数据用于模型目录，不改 presetId
-                              }
-                            }
-                          })
-                        }}
-                        onSave={() => void saveDraft()}
-                        onDelete={() => void deleteProfile(activeProfile.id)}
-                      />
-                    ) : null}
 
                     <div className="settings-card">
                       <div className="settings-card__head">
@@ -714,14 +782,17 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                             value={presetSearch}
                             onChange={(e) => setPresetSearch(e.target.value)}
                           />
-                          <select value={presetCategory} onChange={(e) => setPresetCategory(e.target.value)}>
-                            <option value="all">全部分类</option>
-                            {categories.map((c) => (
-                              <option key={c} value={c}>
-                                {presetCategoryLabel(c)}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="cx-preset-cat">
+                            <DropSelect
+                              value={presetCategory}
+                              options={[
+                                { value: 'all', label: '全部分类' },
+                                ...categories.map((c) => ({ value: c, label: presetCategoryLabel(c) }))
+                              ]}
+                              onChange={setPresetCategory}
+                              ariaLabel="预置分类"
+                            />
+                          </div>
                         </div>
                         <div className="cx-preset-grid">
                           {filteredPresets.map((preset) => {
@@ -761,56 +832,40 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                     <div className="settings-card__body">
                       <div className="field">
                         <label>工作模式默认推理强度</label>
-                        <select
+                        <DropSelect
                           value={codex.workEffort}
-                          onChange={(e) => quickApply({ workEffort: e.target.value })}
-                        >
-                          {CODEX_EFFORT_OPTIONS.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.label}（{o.id}）
-                            </option>
-                          ))}
-                        </select>
+                          options={CODEX_EFFORT_OPTIONS.map((o) => ({ value: o.id, label: `${o.label}（${o.id}）` }))}
+                          onChange={(v) => void quickApply({ workEffort: v })}
+                          ariaLabel="工作模式默认推理强度"
+                        />
                       </div>
                       <div className="field">
                         <label>审批策略（approval_policy）</label>
-                        <select
+                        <DropSelect
                           value={codex.approvalPolicy}
-                          onChange={(e) => quickApply({ approvalPolicy: e.target.value })}
-                        >
-                          {CODEX_APPROVAL_OPTIONS.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.label} — {o.hint}
-                            </option>
-                          ))}
-                        </select>
+                          options={CODEX_APPROVAL_OPTIONS.map((o) => ({ value: o.id, label: `${o.label} — ${o.hint}` }))}
+                          onChange={(v) => void quickApply({ approvalPolicy: v })}
+                          ariaLabel="审批策略"
+                        />
                         <div className="field__hint">Codex 需要越权执行命令 / 修改文件时会弹出审批卡片，由你决定允许或拒绝。</div>
                       </div>
                       <div className="field">
                         <label>沙箱模式（sandbox_mode）</label>
-                        <select
+                        <DropSelect
                           value={codex.sandboxMode}
-                          onChange={(e) => quickApply({ sandboxMode: e.target.value })}
-                        >
-                          {CODEX_SANDBOX_OPTIONS.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.label} — {o.hint}
-                            </option>
-                          ))}
-                        </select>
+                          options={CODEX_SANDBOX_OPTIONS.map((o) => ({ value: o.id, label: `${o.label} — ${o.hint}` }))}
+                          onChange={(v) => void quickApply({ sandboxMode: v })}
+                          ariaLabel="沙箱模式"
+                        />
                       </div>
                       <div className="field">
                         <label>联网搜索（web_search）</label>
-                        <select
+                        <DropSelect
                           value={codex.webSearchMode}
-                          onChange={(e) => quickApply({ webSearchMode: e.target.value })}
-                        >
-                          {CODEX_WEBSEARCH_OPTIONS.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.label} — {o.hint}
-                            </option>
-                          ))}
-                        </select>
+                          options={CODEX_WEBSEARCH_OPTIONS.map((o) => ({ value: o.id, label: `${o.label} — ${o.hint}` }))}
+                          onChange={(v) => void quickApply({ webSearchMode: v })}
+                          ariaLabel="联网搜索"
+                        />
                       </div>
                     </div>
                   </div>
@@ -908,90 +963,78 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                       <div className="settings-card__body">
                         <div className="field">
                           <label>默认强度</label>
-                          <select
+                          <DropSelect
                             value={codex.interactiveEffort}
-                            onChange={(e) => quickApply({ interactiveEffort: e.target.value })}
-                          >
-                            {CODEX_INTERACTIVE_EFFORTS.map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.label}（{o.id} 映射为 {o.codex}）
-                              </option>
-                            ))}
-                          </select>
+                            options={CODEX_INTERACTIVE_EFFORTS.map((o) => ({
+                              value: o.id,
+                              label: `${o.label}（${o.id} 映射为 ${o.codex}）`
+                            }))}
+                            onChange={(v) => void quickApply({ interactiveEffort: v })}
+                            ariaLabel="默认强度"
+                          />
                         </div>
                       </div>
                     </div>
                   </>
                 ) : null}
 
-                {activeTab === 'tableocr' && ocrDraft !== null ? (
+                {activeTab === 'tableocr' && ocrState !== null ? (
                   <div className="settings-card">
                     <div className="settings-card__head">
                       <div>
-                        <div className="settings-card__title">表格识别视觉模型</div>
+                        <div className="settings-card__title">表格识别模型</div>
                         <div className="settings-card__desc">
-                          默认使用智谱 GLM-4.6V-Flash（也可填任意 OpenAI 兼容视觉模型）。
+                          复用「供应商与模型」里配置的 Base URL 与 API Key，不再单独填写；识别请求走 OpenAI 兼容的
+                          /chat/completions。
                         </div>
                       </div>
                     </div>
                     <div className="settings-card__body">
                       <div className="field">
-                        <label>Base URL</label>
-                        <input
-                          value={ocrDraft.baseUrl}
-                          spellCheck={false}
-                          onChange={(e) => setOcrDraft({ ...ocrDraft, baseUrl: e.target.value })}
+                        <label>供应商方案</label>
+                        <DropSelect
+                          value={ocrState.profileId}
+                          options={[
+                            { value: '', label: '跟随当前启用的供应商' },
+                            ...codex.profiles.map((p) => ({
+                              value: p.id,
+                              label: p.name + (p.id === codex.activeProfileId ? '（当前）' : '')
+                            }))
+                          ]}
+                          onChange={(v) => setOcrDraft({ ...ocrState, profileId: v })}
+                          ariaLabel="供应商方案"
                         />
+                        <div className="field__hint">
+                          {tableOcrProfile(codex) !== undefined && tableOcrProfile(codex)?.apiKey !== ''
+                            ? `将使用「${tableOcrProfile(codex)?.name}」的 ${tableOcrProfile(codex)?.baseUrl}`
+                            : '所选方案还没填 API Key：请先在「供应商与模型」里补上。'}
+                        </div>
                       </div>
                       <div className="field">
-                        <label>API Key</label>
+                        <label>识别模型</label>
                         <input
-                          type="password"
-                          value={ocrDraft.apiKey}
+                          value={ocrState.model}
                           spellCheck={false}
-                          autoComplete="off"
-                          onChange={(e) => setOcrDraft({ ...ocrDraft, apiKey: e.target.value })}
+                          placeholder="例如：glm-4.6v-flash"
+                          onChange={(e) => setOcrDraft({ ...ocrState, model: e.target.value })}
                         />
-                      </div>
-                      <div className="field">
-                        <label>当前模型</label>
-                        <input
-                          value={ocrDraft.model}
-                          spellCheck={false}
-                          onChange={(e) => setOcrDraft({ ...ocrDraft, model: e.target.value })}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>可选模型列表（每行一个）</label>
-                        <textarea
-                          rows={3}
-                          value={ocrDraft.modelsText}
-                          spellCheck={false}
-                          onChange={(e) => setOcrDraft({ ...ocrDraft, modelsText: e.target.value })}
-                        />
+                        <div className="field__hint">
+                          填所选方案下支持图片输入的模型名称；输入区的表格识别对话框会列出该方案的模型供切换。
+                        </div>
                       </div>
                       <div className="settings-actions">
                         <button
                           type="button"
                           className="btn btn--primary"
                           onClick={() => {
-                            const models: string[] = []
-                            for (const line of ocrDraft.modelsText.split(/\r?\n/)) {
-                              const name = line.trim()
-                              if (name !== '' && models.indexOf(name) < 0) {
-                                models.push(name)
-                              }
-                            }
-                            const model = ocrDraft.model.trim()
-                            if (model !== '' && models.indexOf(model) < 0) {
-                              models.unshift(model)
-                            }
+                            const model = ocrState.model.trim()
                             void quickApply({
                               tableOcr: {
-                                baseUrl: ocrDraft.baseUrl.trim(),
-                                apiKey: ocrDraft.apiKey.trim(),
+                                profileId: ocrState.profileId,
                                 model,
-                                models
+                                models: model === '' ? [] : [model],
+                                baseUrl: '',
+                                apiKey: ''
                               }
                             }).then((ok) => {
                               if (ok) {
@@ -1009,58 +1052,57 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
 
                 {activeTab === 'voice' ? (
                   <div className="settings-card">
-                    <div className="settings-card__head">
-                      <div>
-                        <div className="settings-card__title">自动朗读</div>
-                        <div className="settings-card__desc">回答完成后自动用系统语音朗读最后一条回答。</div>
-                      </div>
-                    </div>
                     <div className="settings-card__body">
-                      <label className="cx-switch-row">
-                        <input
-                          type="checkbox"
-                          checked={autoRead}
-                          onChange={(e) => setAutoRead(e.target.checked)}
-                        />
-                        <span>{autoRead ? '已开启' : '已关闭'}</span>
+                      <label className="settings-toggle">
+                        <span className="settings-toggle__copy">
+                          <span className="settings-toggle__title">自动朗读</span>
+                          <span className="settings-toggle__desc">
+                            回答完成后自动用系统语音朗读最后一条回答；语音输入（录音转写）在输入区保持可用。
+                          </span>
+                        </span>
+                        <span className="settings-toggle__switch">
+                          <input
+                            type="checkbox"
+                            checked={autoRead}
+                            onChange={(e) => setAutoRead(e.target.checked)}
+                          />
+                          <span className="settings-toggle__track">
+                            <span className="settings-toggle__thumb" />
+                          </span>
+                        </span>
                       </label>
-                      <div className="field__hint">
-                        语音输入（录音转写）在输入区保持可用；朗读设置写入应用偏好。
-                      </div>
                     </div>
                   </div>
                 ) : null}
 
                 {activeTab === 'aigc' ? (
                   <div className="settings-card">
-                    <div className="settings-card__head">
-                      <div>
-                        <div className="settings-card__title">
-                          AI 生成内容标识（当前：{settings?.aigcMarkEnabled === true ? '已开启' : '已关闭'}）
-                        </div>
-                        <div className="settings-card__desc">
-                          默认关闭；打开后只影响之后新生成、复制或导出的内容，不改已有文件。
-                        </div>
-                      </div>
-                    </div>
                     <div className="settings-card__body">
-                      <label className="cx-switch-row">
-                        <input
-                          type="checkbox"
-                          checked={settings?.aigcMarkEnabled === true}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                            void window.guncat.settings
-                              .saveFlag(Constants.LS_KEY_AIGC_MARK_ENABLED, next)
-                              .then(() => reloadSettings())
-                              .then(() => pushNotice('info', next ? '已开启 AI 生成标识' : '已关闭 AI 生成标识'))
-                          }}
-                        />
-                        <span>{settings?.aigcMarkEnabled === true ? '已开启' : '已关闭'}</span>
+                      <label className="settings-toggle">
+                        <span className="settings-toggle__copy">
+                          <span className="settings-toggle__title">AI 生成内容标识</span>
+                          <span className="settings-toggle__desc">
+                            默认关闭；打开后只影响之后新生成、复制或导出的内容，不改已有文件。Word / PowerPoint / Excel /
+                            SVG 与 Office Studio 产物遵循同一开关。
+                          </span>
+                        </span>
+                        <span className="settings-toggle__switch">
+                          <input
+                            type="checkbox"
+                            checked={settings?.aigcMarkEnabled === true}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                              void window.guncat.settings
+                                .saveFlag(Constants.LS_KEY_AIGC_MARK_ENABLED, next)
+                                .then(() => reloadSettings())
+                                .then(() => pushNotice('info', next ? '已开启 AI 生成标识' : '已关闭 AI 生成标识'))
+                            }}
+                          />
+                          <span className="settings-toggle__track">
+                            <span className="settings-toggle__thumb" />
+                          </span>
+                        </span>
                       </label>
-                      <div className="field__hint">
-                        Word 在正文末尾与每页页脚显示标识；PowerPoint 每页左下角、Excel 打印页脚、SVG 右下角带标识；Office Studio 产物遵循同一开关。
-                      </div>
                     </div>
                   </div>
                 ) : null}
@@ -1165,7 +1207,7 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                   </div>
                 ) : null}
 
-                {activeTab === 'about' ? (
+                {activeTab === 'about' && aboutSub === null ? (
                   <>
                     <div className="settings-about__hero">
                       <img className="settings-about__logo" src={APP_ICON_SRC} alt="" />
@@ -1197,23 +1239,31 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                           <span>运行平台</span>
                           <code>{appInfo?.platform ?? '—'}</code>
                         </div>
-                        <div className="settings-about__links">
-                          <button type="button" className="cx-link" onClick={() => setActiveTab('releases')}>
-                            查看更新日志
-                          </button>
-                          <button type="button" className="cx-link" onClick={() => setActiveTab('legal')}>
-                            合规与许可
-                          </button>
-                          <button type="button" className="cx-link" onClick={() => setActiveTab('engine')}>
-                            Codex 引擎状态
-                          </button>
-                        </div>
                       </div>
+                    </div>
+                    <div className="settings-about__entries">
+                      {ABOUT_SUBS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="settings-about__entry"
+                          onClick={() => setAboutSub(item.id)}
+                        >
+                          <span className="settings-about__entry-icon">{item.icon}</span>
+                          <span className="settings-about__entry-copy">
+                            <span className="settings-about__entry-title">{item.label}</span>
+                            <span className="settings-about__entry-desc">{item.desc}</span>
+                          </span>
+                          <span className="settings-about__entry-chevron">
+                            <IconChevronRight size={16} />
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </>
                 ) : null}
 
-                {activeTab === 'engine' ? (
+                {activeTab === 'about' && aboutSub === 'engine' ? (
                   <div className="settings-card">
                     <div className="settings-card__head">
                       <div>
@@ -1254,8 +1304,8 @@ export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
                   </div>
                 ) : null}
 
-                {activeTab === 'releases' ? <ReleaseNotesPanel /> : null}
-                {activeTab === 'legal' ? <LegalPanel /> : null}
+                {activeTab === 'about' && aboutSub === 'releases' ? <ReleaseNotesPanel /> : null}
+                {activeTab === 'about' && aboutSub === 'legal' ? <LegalPanel /> : null}
               </div>
             )}
           </div>

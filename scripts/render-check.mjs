@@ -120,16 +120,32 @@ check('提问审批：显示问题、选项与提交', questionApproval.includes
 // ===== 5. 输入区 =====
 console.log('\n5. 输入区（模型 / 推理 / 审批 / 档位 / 联网）')
 const composerWork = mod.renderComposer('work', false)
-check('工作模式占位文案', composerWork.includes('让 Codex 帮你完成工作区里的任务'))
-check('模型选择（当前模型）', composerWork.includes('deepseek-flash'))
-check('推理强度选择（工作模式）', composerWork.includes('推理 ·'))
-check('审批策略选择', composerWork.includes('审批 ·'))
+check('工作模式占位文案（精简）', composerWork.includes('让 Codex 帮你完成任务'))
+check('模型选择（当前模型 + 自绘菜单）', composerWork.includes('deepseek-flash') && composerWork.includes('cx-menu'))
+check('推理强度选择（工作模式）', composerWork.includes('推理 · 深度'))
+check('审批策略选择', composerWork.includes('审批 · 按需审批'))
 check('联网搜索开关', composerWork.includes('联网'))
 check('输入区控件无灰底胶囊（.cx-pill 走无底色样式）', composerWork.includes('cx-pill') && !composerWork.includes('cx-pill__dot'))
+check('输入区不再有底部说明文字', !composerWork.includes('cx-composer__hint') && !composerWork.includes('原生工具循环'))
+const composerModelMenu = mod.renderComposer('work', false, true, 'model')
+check(
+  '模型下拉按供应商分组（可直接跨供应商选模型）',
+  composerModelMenu.includes('cx-menu__pop') &&
+    composerModelMenu.includes('DeepSeek · 当前') &&
+    composerModelMenu.includes('OpenRouter') &&
+    composerModelMenu.includes('openai/gpt-5') &&
+    composerModelMenu.includes('deepseek-v4-pro')
+)
+const composerApprovalMenu = mod.renderComposer('work', false, true, 'approval')
+check('审批菜单列出三种策略（自绘下拉，不用原生 select）', composerApprovalMenu.includes('审批 · 从 不审批') || composerApprovalMenu.includes('审批 · 从不审批'))
+check('输入区不再渲染原生 select', !composerWork.includes('<select'))
 const composerInteractive = mod.renderComposer('interactive', false)
-check('交互模式占位文案', composerInteractive.includes('可交互界面'))
-check('能力调度档位选择（含轻简与专家档）', composerInteractive.includes('轻简') && composerInteractive.includes('专家'))
-check('交互模式推理选择（关闭档）', composerInteractive.includes('关闭'))
+check('交互模式占位文案（精简）', composerInteractive.includes('描述你想要的界面、问题或数据'))
+check('交互模式当前档位显示（专家）', composerInteractive.includes('专家'))
+const composerTierMenu = mod.renderComposer('interactive', false, true, 'tier')
+check('能力调度档位菜单含轻简与专家档', composerTierMenu.includes('轻简') && composerTierMenu.includes('专家'))
+const composerEffortMenu = mod.renderComposer('interactive', false, true, 'effort')
+check('交互模式推理菜单含关闭档', composerEffortMenu.includes('推理 · 关闭'))
 const composerRunning = mod.renderComposer('work', true)
 check('运行中显示停止按钮', composerRunning.includes('停止生成'))
 const composerNoProfile = mod.renderComposer('work', false, false)
@@ -140,19 +156,52 @@ console.log('\n6. 设置页（供应商与模型 / 能力调度 / 表格识别 /
 const settingsHtml = mod.renderSettings()
 check('左侧导航含「供应商与模型」', settingsHtml.includes('供应商与模型'))
 check('导航含「高级参数与安全」「个性化指令」「能力调度」', ['高级参数与安全', '个性化指令', '能力调度'].every((t) => settingsHtml.includes(t)))
-check('导航含「表格识别」「AI生成标识」「Codex 引擎」', ['表格识别', 'AI生成标识', 'Codex 引擎'].every((t) => settingsHtml.includes(t)))
+check('导航含「表格识别」「AI生成标识」', ['表格识别', 'AI生成标识'].every((t) => settingsHtml.includes(t)))
 check('导航含新增「外观」「数据与存储」「关于 Guncat Work」', ['外观', '数据与存储', '关于 Guncat Work'].every((t) => settingsHtml.includes(t)))
+check('「关于」根菜单只保留一项（三个子页收拢在关于页内）', !/settings-nav__label-text">(Codex 引擎|更新日志|合规与许可)</.test(settingsHtml))
 check('设置页左侧栏有「返回应用」，不再是顶部标题条', settingsHtml.includes('返回应用') && settingsHtml.includes('settings-side') && !settingsHtml.includes('settings-page__head'))
 check('预置服务商数量与列表', settingsHtml.includes('预置服务商') && settingsHtml.includes(`${mod.CODEX_PROVIDER_PRESETS.length} 个`))
 check('已保存方案列表显示当前方案', settingsHtml.includes('已保存的方案') && settingsHtml.includes('DeepSeek'))
-check('方案编辑器字段齐全（Base URL / API Key / 当前模型）', settingsHtml.includes('Base URL') && settingsHtml.includes('API Key') && settingsHtml.includes('当前模型'))
-check('方案编辑器字段包在 card body 里（不再贴卡片左边）', settingsHtml.includes('settings-card__body') && settingsHtml.includes('settings-form'))
+check('供应商配置默认收拢在列表项内（不展开时没有大块固定编辑区）', settingsHtml.includes('cx-profile-item__chev') && !settingsHtml.includes('方案名称'))
+const providerExpanded = mod.renderSettings('providers', undefined, 'p-deepseek')
+check('展开供应商列表项后字段齐全（Base URL / API Key / 当前模型）', providerExpanded.includes('cx-profile-item__editor') && providerExpanded.includes('Base URL') && providerExpanded.includes('API Key') && providerExpanded.includes('当前模型'))
 const appearanceHtml = mod.renderSettings('appearance')
 check('设置·外观：三种主题模式', ['跟随系统', '浅色', '深色'].every((t) => appearanceHtml.includes(t)))
 const storageHtml = mod.renderSettings('storage')
 check('设置·数据与存储：目录与占用分区', storageHtml.includes('目录与占用') && storageHtml.includes('数据与存储'))
 const aboutHtml = mod.renderSettings('about')
-check('设置·关于：版本信息与入口', aboutHtml.includes('版本信息') && aboutHtml.includes('应用版本') && aboutHtml.includes('合规与许可'))
+check(
+  '设置·关于：版本信息 + 三个子页入口（行式，不再是三个小字）',
+  aboutHtml.includes('版本信息') &&
+    aboutHtml.includes('应用版本') &&
+    aboutHtml.includes('settings-about__entry') &&
+    ['Codex 引擎', '更新日志', '合规与许可'].every((t) => aboutHtml.includes(t))
+)
+const aboutReleases = mod.renderSettings('about', 'releases')
+check('设置·关于 → 更新日志：子页带返回入口与版本列表', aboutReleases.includes('返回关于') && aboutReleases.includes('全部版本'))
+const aboutLegal = mod.renderSettings('about', 'legal')
+check('设置·关于 → 合规与许可：子页带返回入口与许可内容', aboutLegal.includes('返回关于') && aboutLegal.includes('settings-legal__doc'))
+const aboutEngine = mod.renderSettings('about', 'engine')
+check('设置·关于 → Codex 引擎：子页带返回入口与状态信息', aboutEngine.includes('返回关于') && aboutEngine.includes('内置 Codex CLI'))
+const ocrHtml = mod.renderSettings('tableocr')
+check(
+  '设置·表格识别：复用供应商方案（不再单独填 Base URL / API Key）',
+  ocrHtml.includes('供应商方案') && ocrHtml.includes('跟随当前启用的供应商') && ocrHtml.includes('识别模型') && !ocrHtml.includes('<label>Base URL</label>') && !ocrHtml.includes('<label>API Key</label>')
+)
+const voiceHtml = mod.renderSettings('voice')
+check('设置·语音：自动朗读使用胶囊开关行', voiceHtml.includes('设置') || (voiceHtml.includes('自动朗读') && voiceHtml.includes('settings-toggle__track') && !voiceHtml.includes('type="checkbox" checked="" class')))
+const aigcHtml = mod.renderSettings('aigc')
+check('设置·AI生成标识：使用胶囊开关行', aigcHtml.includes('AI 生成内容标识') && aigcHtml.includes('settings-toggle__track'))
+const fileManagerCss = fs.readFileSync(path.join(root, 'src/renderer/src/components/FileManager.css'), 'utf8')
+check(
+  '文件管理图标不再带灰底外壳（fm-space__icon / fm-row__icon / fm-preview__icon）',
+  !/\.fm-space__icon\s*\{[^}]*background/s.test(fileManagerCss) &&
+    !/\.fm-row__icon\s*\{[^}]*background/s.test(fileManagerCss) &&
+    !/\.fm-preview__icon\s*\{[^}]*background/s.test(fileManagerCss)
+)
+const settingsPagesCss = fs.readFileSync(path.join(root, 'src/renderer/src/settings-pages.css'), 'utf8')
+check('更新日志 / 合规不再给正文套紧贴内容的外框', !settingsPagesCss.includes('.settings-release .settings-card') && !settingsPagesCss.includes('.settings-legal .settings-card'))
+check('更新日志头部图标不再带灰底方框', !/\.settings-release__hero-icon\s*\{[^}]*background/s.test(settingsPagesCss))
 // 黑白单色系回归：不再出现品牌蓝，强调色为黑/白
 const stylesCss = fs.readFileSync(path.join(root, 'src/renderer/src/styles.css'), 'utf8')
 const codexCss = fs.readFileSync(path.join(root, 'src/renderer/src/codex.css'), 'utf8')
@@ -206,6 +255,10 @@ const withProfile = mod.normalizeCodexSettings({
   personalInstructions: '始终用简体中文回答。'
 })
 check('规整后当前方案正确', mod.activeCodexProfile(withProfile)?.id === 'p1')
+const ocrDefault = mod.tableOcrProfile(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: '', baseUrl: '', apiKey: '', model: 'glm-4.6v-flash', models: [] } }))
+check('表格识别未指定方案时跟随当前启用的供应商', ocrDefault?.id === 'p1')
+const ocrPinned = mod.tableOcrProfile(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: 'missing', baseUrl: '', apiKey: '', model: 'glm-4.6v-flash', models: [] } }))
+check('表格识别指定的方案找不到时回退当前方案', ocrPinned?.id === 'p1')
 const toml = mod.buildCodexConfigToml(withProfile)
 check('config.toml：自定义 provider「guncat」', toml.includes('model_provider = "guncat"') && toml.includes('[model_providers.guncat]'))
 check('config.toml：原生 responses + requires_openai_auth', toml.includes('wire_api = "responses"') && toml.includes('requires_openai_auth = true'))

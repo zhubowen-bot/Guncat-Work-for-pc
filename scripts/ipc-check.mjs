@@ -2017,6 +2017,38 @@ check(
   ocrFallback.apiKey !== '',
   ocrFallback.model
 )
+// 9.0：表格识别复用供应商方案（profileId 指定方案的 baseUrl / apiKey / 模型）
+const codexBeforeOcr = session.loadCodexSettings()
+await session.saveCodexSettings({
+  ...codexBeforeOcr,
+  profiles: [
+    {
+      id: 'ocr-provider',
+      name: 'OCR 方案',
+      presetId: 'custom',
+      baseUrl: 'https://ocr.example.com/v1',
+      apiKey: 'sk-ocr-profile',
+      models: ['glm-4.6v-flash'],
+      model: 'glm-4.6v-flash'
+    }
+  ],
+  activeProfileId: 'ocr-provider',
+  tableOcr: {
+    profileId: 'ocr-provider',
+    baseUrl: '',
+    apiKey: '',
+    model: 'glm-4.6v-flash',
+    models: ['glm-4.6v-flash']
+  }
+})
+const ocrByProfile = await session.tableOcrConfig('')
+check(
+  '表格识别复用供应商方案（profileId 指定方案的 baseUrl / apiKey / 模型）',
+  ocrByProfile.baseUrl === 'https://ocr.example.com/v1' &&
+    ocrByProfile.apiKey === 'sk-ocr-profile' &&
+    ocrByProfile.model === 'glm-4.6v-flash',
+  `${ocrByProfile.model} @ ${ocrByProfile.baseUrl}`
+)
 // 键名取自 core 的 Constants（'table_ocr_provider'），不要在这里自己拼字符串
 await inv('settings:saveString', 'table_ocr_provider', currentModel)
 check(

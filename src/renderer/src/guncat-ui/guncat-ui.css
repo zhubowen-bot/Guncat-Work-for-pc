@@ -1055,14 +1055,11 @@
 }
 
 .gui-summary__icon {
+  /* 图标只保留线条本身：不套方框、不加灰底 */
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
+  display: inline-flex;
+  align-items: center;
   margin-top: 1px;
-  border-radius: 6px;
-  background: var(--accent-soft);
   color: var(--accent);
   font-size: 13px;
 }

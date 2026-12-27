@@ -835,6 +835,8 @@ export interface CodexProfileDto {
 
 /** 表格识别（独立 VLM，走 OpenAI 兼容 /chat/completions，不走 Codex） */
 export interface CodexOcrConfigDto {
+  /** 复用哪个供应商方案（'' = 跟随当前启用的方案）；baseUrl / apiKey 仅在旧配置兼容时兜底 */
+  profileId: string
   baseUrl: string
   apiKey: string
   model: string

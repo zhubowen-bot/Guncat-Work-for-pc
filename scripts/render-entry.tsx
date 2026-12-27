@@ -25,7 +25,8 @@ import {
   codexEffortForWork,
   codexModelReasoningLevels,
   defaultCodexSettings,
-  normalizeCodexSettings
+  normalizeCodexSettings,
+  tableOcrProfile
 } from '@core/model/CodexProfile'
 import { InteractiveTiers } from '@core/common/InteractiveTiers'
 import { InteractiveTierPrompts } from '@core/common/InteractiveTierPrompts'
@@ -62,6 +63,15 @@ const SAMPLE_CODEX: CodexSettingsDto = {
       apiKey: 'sk-demo',
       models: ['deepseek-flash', 'deepseek-v4-pro'],
       model: 'deepseek-flash'
+    },
+    {
+      id: 'p-openrouter',
+      name: 'OpenRouter',
+      presetId: 'custom',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or',
+      models: ['openai/gpt-5'],
+      model: 'openai/gpt-5'
     }
   ],
   activeProfileId: 'p-deepseek',
@@ -73,6 +83,7 @@ const SAMPLE_CODEX: CodexSettingsDto = {
   interactiveEffort: 'low',
   interactiveTier: 'expert',
   tableOcr: {
+    profileId: '',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     apiKey: 'sk-ocr',
     model: 'glm-4.6v-flash',
@@ -266,7 +277,12 @@ export function renderApproval(kind: CodexApprovalDto['kind']): string {
   return renderToStaticMarkup(createElement(CodexApprovalCard, { approval }))
 }
 
-export function renderComposer(mode: AgentMode, running = false, withSettings = true): string {
+export function renderComposer(
+  mode: AgentMode,
+  running = false,
+  withSettings = true,
+  openMenu?: string
+): string {
   setUiState({
     mode,
     running,
@@ -275,12 +291,22 @@ export function renderComposer(mode: AgentMode, running = false, withSettings = 
     pendingDraft: null,
     settingsOpen: false
   })
-  return renderToStaticMarkup(createElement(CodexComposer))
+  return renderToStaticMarkup(createElement(CodexComposer, { initialMenu: openMenu as never }))
 }
 
-export function renderSettings(initialTab?: string): string {
+export function renderSettings(
+  initialTab?: string,
+  initialAboutSub?: string,
+  initialExpandedProfileId?: string
+): string {
   setUiState({ settings: SAMPLE_SETTINGS, settingsOpen: true, codexStatus: null, themeMode: 'system' })
-  return renderToStaticMarkup(createElement(CodexSettings, { initialTab: initialTab as never }))
+  return renderToStaticMarkup(
+    createElement(CodexSettings, {
+      initialTab: initialTab as never,
+      initialAboutSub: initialAboutSub as never,
+      initialExpandedProfileId
+    })
+  )
 }
 
 // ===== 纯逻辑导出（供断言） =====
@@ -302,5 +328,6 @@ export {
   codexEffortForWork,
   codexModelReasoningLevels,
   defaultCodexSettings,
-  normalizeCodexSettings
+  normalizeCodexSettings,
+  tableOcrProfile
 }
