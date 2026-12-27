@@ -208,6 +208,46 @@ async function main(): Promise<void> {
         body = {}
       }
       const input = Array.isArray(body['input']) ? (body['input'] as Array<Record<string, unknown>>) : []
+      const rawInputJson = JSON.stringify(input)
+      const slowParallel = rawInputJson.includes('PARALLEL-A') && !rawInputJson.includes('PARALLEL-A DONE')
+      if (slowParallel) {
+        // 模拟一次慢回复（分块流式），用来验证「旧会话运行中时新会话可以并行完成」
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        let chunk = 0
+        const step = (): void => {
+          chunk++
+          const events =
+            chunk === 1
+              ? [
+                  { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', content: [] } },
+                  { type: 'response.output_text.delta', delta: 'A1 ' }
+                ]
+              : chunk < 6
+                ? [{ type: 'response.output_text.delta', delta: `A${chunk} ` }]
+                : [
+                    {
+                      type: 'response.output_item.done',
+                      item: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'PARALLEL-A DONE' }] }
+                    },
+                    {
+                      type: 'response.completed',
+                      response: { id: 'resp_par', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } }
+                    }
+                  ]
+          let ssePart = ''
+          for (const e of events as Array<{ type: string }>) {
+            ssePart += 'event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n'
+          }
+          res.write(ssePart)
+          if (chunk < 6) {
+            setTimeout(step, 120)
+          } else {
+            res.end()
+          }
+        }
+        step()
+        return
+      }
       const wantsTool = input.some((it) => JSON.stringify(it['content'] ?? '').includes('调用工具测试'))
       const hasToolOutput = input.some((it) => it['type'] === 'function_call_output')
       if (wantsTool && !hasToolOutput) {
@@ -381,6 +421,38 @@ async function main(): Promise<void> {
       (toolItem?.status ?? 'missing') + ' / ' + String(toolItem?.error ?? '')
     )
     check('内置 MCP 工具调用不弹审批卡片', !emitted.some((e) => e.type === 'codex:approval'))
+
+    // 多任务并行：旧会话还在流式运行时，新会话可以独立发送并完成；旧会话不被打断，
+    // 完成后切回/继续也能正常开新轮次。
+    const parA = Conversation.create('work', '', 'work')
+    const parB = Conversation.create('work', '', 'work')
+    conversations.set(parA.id, parA)
+    conversations.set(parB.id, parB)
+    const finishParA = waitFinish(parA.id)
+    await service.send(parA.id, 'PARALLEL-A')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const finishParB = waitFinish(parB.id)
+    await service.send(parB.id, '你好 B')
+    await finishParB
+    const aFinishedEarly = emitted.some((e) => e.type === 'turn:finished' && e.conversationId === parA.id)
+    await finishParA
+    const bFinishIndex = emitted.findIndex((e) => e.type === 'turn:finished' && e.conversationId === parB.id)
+    const aFinishIndex = emitted.findIndex((e) => e.type === 'turn:finished' && e.conversationId === parA.id)
+    const aFinishEvent = emitted.filter((e) => e.type === 'turn:finished' && e.conversationId === parA.id).pop()
+    check(
+      '多任务并行：旧会话运行中时新会话独立完成，旧任务未被中断',
+      !aFinishedEarly && aFinishEvent?.status === 'ok' && bFinishIndex >= 0 && aFinishIndex > bFinishIndex,
+      `A=${aFinishEvent?.status} B@${bFinishIndex} A@${aFinishIndex}`
+    )
+    check('旧会话收到完整回复（慢速流式内容未丢）', parA.messages[1]?.content === 'PARALLEL-A DONE', parA.messages[1]?.content ?? '')
+    const finishParA2 = waitFinish(parA.id)
+    await service.send(parA.id, '继续')
+    await finishParA2
+    check(
+      '后台完成的会话切回后继续对话正常（不会卡在运行中）',
+      parA.messages.length === 4 && parA.messages[3]?.content === replyText,
+      `${parA.messages.length} / ${parA.messages.map((m) => m.role + ':' + m.content.slice(0, 24)).join(' | ')}`
+    )
   } finally {
     service.dispose()
     mockServer.close()

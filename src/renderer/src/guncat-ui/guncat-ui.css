@@ -160,9 +160,10 @@
 .gui-md blockquote {
   margin: 8px 0;
   padding: 8px 12px;
+  border: 1px solid var(--divider);
   border-left: 3px solid var(--accent);
   border-radius: 8px;
-  background: var(--accent-soft);
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -250,7 +251,7 @@
   border-radius: 9px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  background: var(--bg-sunken);
+  background: var(--bg);
   font-size: 13px;
 }
 
@@ -261,22 +262,22 @@
 
 .gui-callout--info {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--bg);
 }
 
 .gui-callout--warn {
   border-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  background: var(--bg);
 }
 
 .gui-callout--success {
   border-color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  background: var(--bg);
 }
 
 .gui-callout--danger {
   border-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  background: var(--bg);
 }
 
 .gui-code {
@@ -897,7 +898,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 14px;
-  background: var(--bg-sunken);
+  background: var(--bg);
 }
 
 /* ===== 按钮 ===== */
@@ -1044,9 +1045,9 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  background: var(--bg);
 }
 
 /* 兜底条渲染在 root 卡片流之外，补一个与 .gui-col gap 一致的间距 */

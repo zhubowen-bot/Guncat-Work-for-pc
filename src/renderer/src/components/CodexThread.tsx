@@ -365,14 +365,47 @@ function AssistantMessageView({
   const planItems = items.filter((it) => it.type === 'plan')
   const errorItems = items.filter((it) => it.type === 'error')
   const timelineItems = items.filter((it) => it.type !== 'plan' && it.type !== 'error')
-  const showTyping = streaming && body.trim() === '' && items.length === 0
+  // 正在运行时的状态条：Codex 不一定会回思考正文，但至少明确告诉用户「还在思考 / 正在做什么」
+  const runningItem = [...items].reverse().find((it) => it.status === 'inProgress')
+  let activityLabel = '正在思考…'
+  if (runningItem !== undefined) {
+    switch (runningItem.type) {
+      case 'commandExecution':
+        activityLabel = '正在运行命令…'
+        break
+      case 'mcpToolCall':
+      case 'dynamicToolCall':
+        activityLabel = '正在调用工具…'
+        break
+      case 'webSearch':
+        activityLabel = '正在联网搜索…'
+        break
+      case 'fileChange':
+        activityLabel = '正在修改文件…'
+        break
+      case 'plan':
+        activityLabel = '正在整理计划…'
+        break
+      default:
+        activityLabel = '正在处理…'
+    }
+  } else if (body.trim() !== '') {
+    activityLabel = '正在输出…'
+  }
+  const reasoningSnippet =
+    message.reasoning
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .pop() ?? ''
 
   return (
     <div className="cx-msg cx-msg--assistant">
       {message.reasoning.trim() !== '' ? (
-        <details className="cx-reasoning">
+        <details className="cx-reasoning" open={streaming}>
           <summary>
-            <span className="cx-reasoning__dot" data-streaming={streaming && body.trim() === ''} />
+            <span className="cx-reasoning__dot" data-streaming={streaming} />
             思考过程
           </summary>
           <div className="cx-reasoning__body">{message.reasoning}</div>
@@ -389,11 +422,19 @@ function AssistantMessageView({
         <CodexItemCard key={it.id} item={it} />
       ))}
 
-      {showTyping ? (
-        <div className="cx-typing" aria-label="Codex 正在处理">
-          <span />
-          <span />
-          <span />
+      {streaming ? (
+        <div className="cx-activity" role="status" aria-live="polite">
+          <span className="cx-activity__dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="cx-activity__label">{activityLabel}</span>
+          {reasoningSnippet !== '' ? (
+            <span className="cx-activity__snippet" title={reasoningSnippet}>
+              {reasoningSnippet}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -545,9 +586,11 @@ export function CodexThread() {
           })
         )}
 
-        {approvals.map((approval) => (
-          <CodexApprovalCard key={approval.requestId} approval={approval} />
-        ))}
+        {approvals
+          .filter((a) => a.conversationId === '' || a.conversationId === activeId)
+          .map((approval) => (
+            <CodexApprovalCard key={approval.requestId} approval={approval} />
+          ))}
       </div>
     </div>
   )

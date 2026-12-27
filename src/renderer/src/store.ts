@@ -47,10 +47,13 @@ interface State {
   activeId: string | null
   active: ConversationDto | null
   mode: AgentMode
+  /** 当前会话是否正在运行（由 runningIds 派生，供界面直接用） */
   running: boolean
+  /** 各会话的运行态：切走/新建对话不丢，后台会话继续跑；切回时恢复「运行中」 */
+  runningIds: Record<string, boolean>
   settings: AppSettingsDto | null
   codexStatus: CodexStatusDto | null
-  /** 当前会话挂起的 Codex 审批（命令执行 / 文件改动 / 提问） */
+  /** 挂起的 Codex 审批（所有会话；界面按当前会话过滤） */
   approvals: CodexApprovalDto[]
   /** 输入区待发送的图片绝对路径 */
   pendingImages: string[]
@@ -168,25 +171,30 @@ function applyEvent(state: State, event: GuncatEvent): Partial<State> {
         ],
         activeId: event.conversation.id,
         active: event.conversation,
-        mode: event.conversation.mode === 'interactive' ? 'interactive' : 'work'
+        mode: event.conversation.mode === 'interactive' ? 'interactive' : 'work',
+        running: state.runningIds[event.conversation.id] === true
       }
-    case 'conversation:sync':
+    case 'conversation:sync': {
+      const summaries = state.summaries.map((s) =>
+        s.id === event.conversation.id ? summaryOf(event.conversation) : s
+      )
       if (state.active === null || state.active.id !== event.conversation.id) {
-        return {}
+        return { summaries }
       }
-      return {
-        active: event.conversation,
-        summaries: state.summaries.map((s) =>
-          s.id === event.conversation.id ? summaryOf(event.conversation) : s
-        )
-      }
+      return { active: event.conversation, summaries }
+    }
     case 'conversation:deleted': {
       const summaries = state.summaries.filter((s) => s.id !== event.conversationId)
       const wasActive = state.activeId === event.conversationId
+      const runningIds = { ...state.runningIds }
+      delete runningIds[event.conversationId]
       return {
         summaries,
+        runningIds,
         activeId: wasActive ? null : state.activeId,
-        active: wasActive ? null : state.active
+        active: wasActive ? null : state.active,
+        running: wasActive ? false : state.running,
+        approvals: state.approvals.filter((a) => a.conversationId !== event.conversationId)
       }
     }
     case 'conversation:title':
@@ -213,9 +221,7 @@ function applyEvent(state: State, event: GuncatEvent): Partial<State> {
         codexItems: upsertItem(m.codexItems, event.item)
       }))
     case 'codex:approval': {
-      if (event.approval.conversationId !== '' && event.approval.conversationId !== state.activeId) {
-        return {}
-      }
+      // 后台会话的审批也收下（切回去还能看到并处理），界面按当前会话过滤展示
       if (state.approvals.some((a) => a.requestId === event.approval.requestId)) {
         return {}
       }
@@ -225,12 +231,21 @@ function applyEvent(state: State, event: GuncatEvent): Partial<State> {
       return { approvals: state.approvals.filter((a) => a.requestId !== event.requestId) }
     case 'codex:status':
       return { codexStatus: event.status }
-    case 'turn:started':
-      return state.active !== null && state.active.id === event.conversationId ? { running: true } : {}
-    case 'turn:finished':
-      return state.active !== null && state.active.id === event.conversationId
-        ? { running: false }
-        : {}
+    case 'turn:started': {
+      const runningIds = { ...state.runningIds, [event.conversationId]: true }
+      return {
+        runningIds,
+        running: state.active !== null && state.active.id === event.conversationId ? true : state.running
+      }
+    }
+    case 'turn:finished': {
+      const runningIds = { ...state.runningIds }
+      delete runningIds[event.conversationId]
+      return {
+        runningIds,
+        running: state.active !== null && state.active.id === event.conversationId ? false : state.running
+      }
+    }
     case 'notice':
       return { notice: { level: event.level, text: event.text, at: Date.now() } }
     default:
@@ -261,6 +276,7 @@ const store = create<State>((set, get) => {
     active: null,
     mode: 'interactive',
     running: false,
+    runningIds: {},
     settings: null,
     codexStatus: null,
     approvals: [],
@@ -286,9 +302,12 @@ const store = create<State>((set, get) => {
         if (event.type === 'workspace:changed' && get().activeId === event.conversationId) {
           void get().loadWorkspace()
         }
-        if (event.type === 'turn:finished' && get().activeId === event.conversationId) {
-          void get().loadWorkspace()
+        if (event.type === 'turn:finished') {
           void refreshSummaries()
+          if (get().activeId === event.conversationId) {
+            void get().loadWorkspace()
+            void get().loadStats()
+          }
         }
         if (event.type === 'conversation:title') {
           void refreshSummaries()
@@ -337,10 +356,11 @@ const store = create<State>((set, get) => {
         activeId: id,
         active: conv,
         mode,
-        running: false,
-        approvals: get().approvals.filter((a) => a.conversationId === id)
+        // 切回正在后台运行的会话：恢复「运行中」状态（任务是并行的，切换不会中断）
+        running: get().runningIds[id] === true
       })
       await get().loadWorkspace()
+      void get().loadStats()
     },
 
     async createConversation(modeArg) {
@@ -362,16 +382,23 @@ const store = create<State>((set, get) => {
         activeId: conv.id,
         active: conv,
         mode,
-        running: false,
-        approvals: []
+        running: s.runningIds[conv.id] === true
       }))
       void window.guncat.settings.saveString('guncat_current_conv', conv.id)
       void window.guncat.settings.saveString(PREF_MODE, mode)
       await get().loadWorkspace()
+      set({ stats: null })
       return conv
     },
 
     async deleteConversation(id) {
+      if (get().runningIds[id] === true) {
+        try {
+          await window.guncat.codex.abort(id)
+        } catch {
+          // 忽略：会话照样删
+        }
+      }
       await window.guncat.conversations.remove(id)
       const remaining = get().summaries.filter((s) => s.id !== id)
       set({ summaries: remaining })
@@ -389,10 +416,7 @@ const store = create<State>((set, get) => {
       if (mode === get().mode) {
         return
       }
-      if (get().running) {
-        get().pushNotice('warn', '请等待当前任务完成后再切换模式')
-        return
-      }
+      // 多任务并行：切模式只是切换到该模式的会话，不打断后台仍在运行的任务
       const latest = get().summaries.find((s) => s.mode === mode)
       if (latest !== undefined) {
         await get().selectConversation(latest.id)
@@ -502,13 +526,18 @@ const store = create<State>((set, get) => {
       if (imagePaths === undefined) {
         set({ pendingImages: [] })
       }
-      if (!get().running) {
-        set({ running: true })
-      }
+      set((s) => ({
+        running: true,
+        runningIds: { ...s.runningIds, [activeId as string]: true }
+      }))
       try {
         await window.guncat.codex.send({ conversationId: activeId, text: trimmed, imagePaths: images })
       } catch (e) {
-        set({ running: false })
+        set((s) => {
+          const runningIds = { ...s.runningIds }
+          delete runningIds[activeId as string]
+          return { runningIds, running: s.activeId === activeId ? false : s.running }
+        })
         const message = e instanceof Error ? e.message : String(e)
         get().pushNotice('error', message)
         if (message.indexOf('供应商') >= 0 || message.indexOf('API Key') >= 0) {

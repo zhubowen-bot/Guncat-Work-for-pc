@@ -100,8 +100,10 @@ const interactiveThread = mod.renderThread('interactive')
 check('交互模式：guncat-ui 界面在对话流内渲染', interactiveThread.includes('class="gui"') && interactiveThread.includes('季度销售复盘'))
 check('交互模式：不存在普通文本重复输出界面源码围栏', !interactiveThread.includes('```guncat-ui'))
 
+const codexCss2 = fs.readFileSync(path.join(root, 'src/renderer/src/codex.css'), 'utf8')
 const runningThread = mod.renderThread('work', true)
-check('运行中：显示打字指示（或流式状态）', runningThread.includes('cx-typing') || runningThread.includes('cx-msg--assistant'))
+check('运行中：显示动态状态条（正在输出 / 正在思考）', runningThread.includes('cx-activity') && (runningThread.includes('正在输出') || runningThread.includes('正在思考') || runningThread.includes('正在运行命令')))
+check('会话列表带运行中样式（后台会话状态可见）', codexCss2.includes('.cx-conv-item__running'))
 
 // 单独渲染错误卡片
 const errCard = mod.renderItem({ id: 'e1', type: 'error', text: '连接失败', status: 'failed' })
@@ -215,6 +217,13 @@ const codexCss = fs.readFileSync(path.join(root, 'src/renderer/src/codex.css'), 
 check('样式令牌为黑白单色（无品牌蓝 #4176e6 / #5686fe）', !stylesCss.includes('#4176e6') && !stylesCss.includes('#5686fe') && stylesCss.includes('--accent: #111111'))
 check('交互模式标签不再单独上蓝色', !codexCss.includes('.cx-conv-item__mode[data-mode') && !codexCss.includes('.cx-header__mode[data-mode'))
 check('图标不带灰底方框（cx-item__icon 样式已移除）', !codexCss.includes('.cx-item__icon'))
+const guiCss = fs.readFileSync(path.join(root, 'src/renderer/src/guncat-ui/guncat-ui.css'), 'utf8')
+check(
+  '交互模式总结 / 提示块改为白底细边框（不再灰底）',
+  /\.gui-summary\s*\{[^}]*background: var\(--bg\)/s.test(guiCss) &&
+    /\.gui-callout\s*\{[^}]*background: var\(--bg\)/s.test(guiCss) &&
+    !/\.gui-callout\s*\{[^}]*background: var\(--bg-sunken\)/s.test(guiCss)
+)
 
 // ===== 7. 供应商预设表纯逻辑 =====
 console.log('\n7. Codex 供应商预设表与配置合成（纯逻辑）')

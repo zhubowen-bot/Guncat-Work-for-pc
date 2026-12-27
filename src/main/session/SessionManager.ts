@@ -221,7 +221,10 @@ export class SessionManager {
   private codexService(): CodexService {
     if (this.codex === null) {
       this.codex = new CodexService({
-        emit: (event) => this.emit(event),
+        emit: (event) => {
+          this.onCodexHostEvent(event)
+          this.emit(event)
+        },
         findConversation: (id) => this.find(id),
         persistConversations: () => this.persist(),
         workspaceRoot: (conversationId) => {
@@ -237,9 +240,89 @@ export class SessionManager {
     return this.codex
   }
 
+  /** Codex 每轮的运行态（用于「本轮统计」：轮数 / 速度 / 缓存命中 / 费用 / tokens） */
+  private codexRunning: Set<string> = new Set()
+  private codexRunUsage: Map<string, CodexUsageRecord> = new Map()
+
+  private onCodexHostEvent(event: GuncatEvent): void {
+    if (event.type === 'turn:started') {
+      this.codexRunning.add(event.conversationId)
+      this.codexRunUsage.delete(event.conversationId)
+      this.beginRunStats(event.conversationId)
+      UsageService.beginRun(event.conversationId)
+    } else if (event.type === 'turn:finished') {
+      this.finalizeCodexRunStats(event.conversationId)
+      UsageService.endRun(event.conversationId)
+      this.codexRunning.delete(event.conversationId)
+    }
+  }
+
+  /** 最后一条 assistant 消息的工具调用数与正文字符数（Codex 时间线口径） */
+  private static codexAssistantMetrics(conv: Conversation): { rounds: number; chars: number } {
+    for (let i = conv.messages.length - 1; i >= 0; i--) {
+      const msg = conv.messages[i]
+      if (msg.role !== 'assistant') {
+        continue
+      }
+      let rounds = 0
+      try {
+        const items = JSON.parse(msg.codexItemsJson === '' ? '[]' : msg.codexItemsJson) as Array<{ type?: string }>
+        if (Array.isArray(items)) {
+          for (const it of items) {
+            const t = it.type ?? ''
+            if (
+              t === 'commandExecution' ||
+              t === 'mcpToolCall' ||
+              t === 'dynamicToolCall' ||
+              t === 'webSearch' ||
+              t === 'fileChange'
+            ) {
+              rounds++
+            }
+          }
+        }
+      } catch {
+        rounds = 0
+      }
+      const body = msg.displayContent !== '' ? msg.displayContent : msg.content
+      return { rounds, chars: body.length }
+    }
+    return { rounds: 0, chars: 0 }
+  }
+
+  private static codexCacheHit(usage: CodexUsageRecord | undefined): number {
+    if (usage === undefined || usage.inputTokens <= 0) {
+      return -1
+    }
+    return Math.min(1, Math.max(0, usage.cachedInputTokens / usage.inputTokens))
+  }
+
+  private finalizeCodexRunStats(conversationId: string): void {
+    const stats = this.runStats.get(conversationId)
+    if (stats === undefined) {
+      return
+    }
+    const finishedAt = Date.now()
+    stats.finishedAt = finishedAt
+    const conv = this.find(conversationId)
+    if (conv !== undefined) {
+      const metrics = SessionManager.codexAssistantMetrics(conv)
+      stats.rounds = metrics.rounds
+      const elapsedSec = Math.max(0.001, (finishedAt - stats.startedAt) / 1000)
+      if (metrics.chars > 0) {
+        stats.speeds = [metrics.chars / elapsedSec]
+      }
+    }
+    const hit = SessionManager.codexCacheHit(this.codexRunUsage.get(conversationId))
+    if (hit >= 0) {
+      stats.hits = [hit]
+    }
+  }
+
   /** 把 Codex 一轮的 token 用量记进用量账本（用量与成本页照常可用） */
   private recordCodexUsage(record: CodexUsageRecord): void {
     try {
+      this.codexRunUsage.set(record.conversationId, record)
       const profile = activeCodexProfile(this.codexService().getSettings())
       const baseUrl = profile?.baseUrl ?? ''
       const usage: Record<string, Object> = {
@@ -1207,12 +1290,31 @@ export class SessionManager {
       values.length === 0 ? -1 : values.reduce((a, b) => a + b, 0) / values.length
     const goal = GoalService.read(this.workspaceRoot(conversationId))
     const runUsage = UsageService.runView(conversationId)
+    const codexRunning = this.codexRunning.has(conversationId)
+    let elapsedMs =
+      stats === undefined || stats.finishedAt === 0 ? 0 : stats.finishedAt - stats.startedAt
+    let speed = stats === undefined ? -1 : average(stats.speeds)
+    let cacheHit = stats === undefined ? -1 : average(stats.hits)
+    let rounds = stats === undefined ? 0 : stats.rounds
+    if (codexRunning && stats !== undefined) {
+      // Codex 轮次进行中：按当前消息实时计算（工具轮数与正文速度随之增长）
+      elapsedMs = Date.now() - stats.startedAt
+      const conv = this.find(conversationId)
+      const metrics = conv !== undefined ? SessionManager.codexAssistantMetrics(conv) : { rounds: 0, chars: 0 }
+      rounds = metrics.rounds
+      if (metrics.chars > 0 && elapsedMs > 0) {
+        speed = metrics.chars / (elapsedMs / 1000)
+      }
+      const hit = SessionManager.codexCacheHit(this.codexRunUsage.get(conversationId))
+      if (hit >= 0) {
+        cacheHit = hit
+      }
+    }
     return {
-      elapsedMs:
-        stats === undefined || stats.finishedAt === 0 ? 0 : stats.finishedAt - stats.startedAt,
-      speed: stats === undefined ? -1 : average(stats.speeds),
-      cacheHit: stats === undefined ? -1 : average(stats.hits),
-      rounds: stats === undefined ? 0 : stats.rounds,
+      elapsedMs,
+      speed,
+      cacheHit,
+      rounds,
       usageCostCny: runUsage.costCny,
       usageTokens: runUsage.tokens,
       usageRequests: runUsage.requests,

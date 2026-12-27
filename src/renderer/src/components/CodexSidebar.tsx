@@ -27,6 +27,7 @@ export function CodexSidebar() {
   const openFileManager = useStore((s) => s.openFileManager)
   const openTableOcr = useStore((s) => s.openTableOcr)
   const settingsOpen = useStore((s) => s.settingsOpen)
+  const runningIds = useStore((s) => s.runningIds)
   const pushNotice = useStore((s) => s.pushNotice)
 
   const [now, setNow] = useState(Date.now())
@@ -108,6 +109,7 @@ export function CodexSidebar() {
                   <span className="cx-conv-item__mode" data-mode={s.mode}>
                     {modeLabel(s.mode)}
                   </span>
+                  {runningIds[s.id] === true ? <span className="cx-conv-item__running">运行中</span> : null}
                   <span>{formatTimeLabel(s.updatedAt, now)}</span>
                 </span>
               </button>

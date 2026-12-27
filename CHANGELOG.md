@@ -41,7 +41,7 @@
 - **主界面（黑白单色版）**：新侧栏（品牌 + 交互/工作模式切换 + 新对话 + 会话列表（删除/当前高亮）+ 表格识别/文件管理/用量与成本/设置入口）；顶栏（标题 + 模式文字 + 供应商 + 工作区开关 + Codex 状态错误条）；对话流（中性浅灰用户气泡、推理折叠「思考过程」、无边框工具时间线：顶行汇总「已编辑 N 个文件 已运行 M 条命令」可折叠，下面是左侧细竖线 + 小图标 + 灰色文字的行，点击展开 diff / 命令输出 / 工具参数，另有计划块与纯文字错误行、打字指示、复制/AI 生成角标、空态建议、审批卡片）；输入区（图片附件、模型下拉、推理强度、审批策略、联网开关、能力调度档位、发送/停止、运行中插话）。**全站强调色改为黑白单色**（浅色主题黑 / 暗色主题白，`--accent-contrast` 承载反色文字）；去掉蓝色系与零散灰底胶囊：删除侧栏 CODEX 徽标，交互/工作模式标签与「新对话」均为朴素文字，输入区控件不再套灰底胶囊，图标只保留线条本身、不套方框/灰底；用量热力图改为中性灰阶。
 - **设置页（参考桌面端 Codex 设置）**：左侧分类栏（顶部「返回应用」，纯白内容区居中限宽、留白充足），分为 通用（**外观**：跟随系统 / 浅色 / 深色，走 Electron `nativeTheme.themeSource` 并记在 localStorage；**数据与存储**：数据目录 / CODEX_HOME / 日志目录的路径与占用，可打开目录或刷新）、引擎（供应商与模型 / 高级参数与安全 / 个性化指令 / 能力调度）、工具（表格识别 / 语音 / AI生成标识）、关于（**关于 Guncat Work**：版本信息与快捷入口 / Codex 引擎状态与路径 / 更新日志 / 合规与许可）；分区之间用细分隔线，无蓝底选中态与蓝框卡片。修复供应商编辑器字段区没套 `settings-card__body` 导致输入框贴卡片左边、右侧「显示」被截断，以及卡片头未左右对齐的排版问题。新增 IPC：`app:setTheme`、`app:storageInfo`、`app:openDirectory`（contract / main / preload / env.d.ts 四处齐全，ipc-check 有回归）。
 - **移除的旧渲染组件**：Composer / Sidebar / Timeline / MessageView / SettingsPage / PersonalInstructionsPanel / DeepSeekGuidePanel / AttachmentBar / MentionPopup / WorkArtifactsCard / AskUserCard / EmptyState 等旧界面实现删除，由新组件替代。
-- **回归脚本**：`scripts/render-check.mjs` 重写为 101 项新界面 SSR 与 Codex 纯逻辑断言（`scripts/render-entry.tsx` 重写；含黑白单色令牌、去图标底框、供应商列表项内展开、表格识别复用方案、自绘下拉、关于子页等断言）；`scripts/codex-check.ts` 新增「MCP run_python 自动放行并执行成功、不弹审批卡片」回归（共 32 项）；`scripts/ipc-check.mjs` 新增 `app:setTheme` / `app:storageInfo` / `app:openDirectory` 与表格识别复用供应商方案回归（共 582 项）；`store.ts` 改用带 SSR 快照的 `useSyncExternalStore` 包装，便于无头渲染。request 文档/设置导航/表格识别等旧核心回归（guard-corpus 43、run-smoke 268、usage-check 68、startup-check 150）保持通过。
+- **回归脚本**：`scripts/render-check.mjs` 重写为 106 项新界面 SSR 与 Codex 纯逻辑断言（`scripts/render-entry.tsx` 重写；含黑白单色令牌、去图标底框、供应商列表项内展开、表格识别复用方案、自绘下拉、关于子页等断言）；`scripts/codex-check.ts` 新增「MCP run_python 自动放行」与「多任务并行 / 后台会话继续对话」回归（共 35 项）；`scripts/ipc-check.mjs` 新增 `app:setTheme` / `app:storageInfo` / `app:openDirectory` 与表格识别复用供应商方案回归（共 582 项）；`store.ts` 改用带 SSR 快照的 `useSyncExternalStore` 包装，便于无头渲染。request 文档/设置导航/表格识别等旧核心回归（guard-corpus 43、run-smoke 268、usage-check 68、startup-check 150）保持通过。
 
 ### 修复（9.0.0 交付前）
 
@@ -56,6 +56,11 @@
   - 更新日志 / 合规与许可：去掉紧贴正文的外框线与卡片外壳，改为与设置分区一致的无边框排版（标题、摘要、正文之间留出正常间距）。
   - 输入区：模型 / 档位 / 推理 / 审批改用自绘圆角下拉（`.cx-menu`，不再使用原生 `<select>`）；模型下拉按供应商分组，可直接选择其它供应商的模型并同时切换当前供应商；占位文案精简为「描述你想要的界面、问题或数据…」「让 Codex 帮你完成任务…」；删除输入区底部说明行。
   - 设置页与表格识别对话框中的原生 `<select>` 一并换成自绘 `DropSelect` 组件（`.dropselect`）。
+- **多任务并行 / 思考状态 / 本轮统计 / 交互模式卡片样式**：
+  - 多会话并行：渲染层运行态改为按会话记录（`runningIds`），运行中新建或切换会话不再中断后台任务；回到原会话恢复「运行中」状态并继续实时显示进度，侧栏对后台运行中的会话标注「运行中」；后台会话的审批请求保留（切回可见）；切换模式不再因其它会话运行而拦截；`turn/steer` 失败（旧轮次实际已结束）时清掉挂起状态改为新开一轮，不再卡死；新增 `codex-check` 多任务并行回归（旧会话慢流式运行中新会话完成、旧会话不中断、后台完成后可继续对话）。
+  - 思考状态：`turn/start` 增加 `summary: "auto"` 请求推理摘要，并处理 `item/reasoning/summaryPartAdded` / `textDelta` 通知；运行中在消息末尾显示动态状态条「正在思考… / 正在运行命令… / 正在调用工具… / 正在联网搜索… / 正在修改文件… / 正在输出…」并带最新思考摘要片段；流式期间「思考过程」自动展开。
+  - 本轮统计：主进程在 Codex `turn:started` / `turn:finished` 时走 `UsageService.beginRun/endRun` 并记录本轮 `rounds`（时间线里的命令/工具/联网/文件改动条数）、`speed`（正文长度/用时）、`cacheHit`（cached/input token）；`conversationStats` 运行中按当前消息实时计算；工作区面板定时/切换/运行结束刷新统计并带消息级兜底，输出速度、缓存命中、工具调用轮数、本轮费用与 tokens 不再恒为空。
+  - 交互模式（guncat-ui）卡片：`gui-summary`（一句话总结）、`gui-callout`（含各配色变体）、`gui-form`、`md blockquote` 从灰底改为白底细边框（与 `gui-carditem` 一致）。
 - **表格识别模型同步 + 合规文档更新**：表格识别不再有独立的默认模型（删除旧默认 `glm-4.6v-flash`，旧配置里的该值自动迁移为空）；识别模型直接从所选供应商方案的模型列表选择、默认跟随方案当前模型（`tableOcrModel`），设置页与识别对话框的模型列表都随「供应商与模型」同步；`TableOcrService` 去掉 glm/智谱兜底，缺地址/模型时给出可行动报错。「合规与许可」文档按 9.0 现状更新（设置路径「工具 → AI生成标识」「关于 Guncat Work → 合规与许可」、内置 Codex CLI 与独立 CODEX_HOME、表格识别复用供应商方案、随包 Codex CLI Apache-2.0 许可 `resources/codex/LICENSE`）；复制回答在 AI 生成标识开启时补齐 `AI生成` 后缀；README / README_EN 9.0 说明同步。
 
 ### 未验证与边界

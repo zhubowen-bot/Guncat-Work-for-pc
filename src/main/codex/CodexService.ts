@@ -61,6 +61,8 @@ interface RunState {
   turnId: string
   startedAt: number
   retryNoted: boolean
+  /** 本轮是否收到过 reasoning summary（收到后忽略原始 textDelta，避免重复/乱码） */
+  sawReasoningSummary: boolean
 }
 
 interface PendingApproval {
@@ -379,12 +381,24 @@ export class CodexService {
     if (activeRun !== undefined && activeRun.turnId !== '') {
       appendUserMessage()
       await this.host.persistConversations()
-      await server.request('turn/steer', {
-        threadId: activeRun.threadId,
-        expectedTurnId: activeRun.turnId,
-        input: [{ type: 'text', text: trimmed, text_elements: [] }]
-      })
-      return
+      try {
+        await server.request('turn/steer', {
+          threadId: activeRun.threadId,
+          expectedTurnId: activeRun.turnId,
+          input: [{ type: 'text', text: trimmed, text_elements: [] }]
+        })
+        return
+      } catch (error) {
+        // 这轮其实已经不在了（刚好结束 / 被中断，客户端状态没来得及清）：清掉挂起状态，按新一轮继续，
+        // 避免会话卡在「运行中」里说什么都没反应
+        bootLog('[codex] turn/steer 失败，改为新开一轮: ' + String(error))
+        if (this.runs.get(conversationId) === activeRun) {
+          this.runs.delete(conversationId)
+        }
+        if (this.runByThread.get(activeRun.threadId) === activeRun) {
+          this.runByThread.delete(activeRun.threadId)
+        }
+      }
     }
 
     const mode = conv.mode === 'interactive' ? 'interactive' : 'work'
@@ -406,7 +420,8 @@ export class CodexService {
       threadId,
       turnId: '',
       startedAt: now,
-      retryNoted: false
+      retryNoted: false,
+      sawReasoningSummary: false
     }
     this.runs.set(conversationId, run)
     this.runByThread.set(threadId, run)
@@ -450,7 +465,10 @@ export class CodexService {
         input,
         effort,
         model: profile.model,
-        approvalPolicy: settings.approvalPolicy
+        approvalPolicy: settings.approvalPolicy,
+        // 请求推理摘要（auto）：支持 reasoning summary 的服务商会把「思考过程」摘要流式发回来，
+        // 不支持的服务商会自动忽略；不请求的话很多模型完全不发思考内容。
+        summary: 'auto'
       })
       const turnId = response?.turn?.id ?? ''
       if (turnId !== '') {
@@ -752,8 +770,35 @@ export class CodexService {
         }, { content: undefined })
         return
       }
+      case 'item/reasoning/summaryPartAdded': {
+        if (run === undefined) {
+          return
+        }
+        run.sawReasoningSummary = true
+        this.patchAssistant(run, (msg) => {
+          if (msg.reasoning !== '' && !msg.reasoning.endsWith('\n')) {
+            msg.reasoning += '\n'
+          }
+        }, { reasoning: undefined })
+        return
+      }
       case 'item/reasoning/summaryTextDelta': {
         if (run === undefined) {
+          return
+        }
+        const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
+        if (delta === '') {
+          return
+        }
+        run.sawReasoningSummary = true
+        this.patchAssistant(run, (msg) => {
+          msg.reasoning += delta
+        }, { reasoning: undefined })
+        return
+      }
+      case 'item/reasoning/textDelta': {
+        // 部分服务商直接回原始 reasoning 文本（没有 summary）：摘要为空时拿来兜底
+        if (run === undefined || run.sawReasoningSummary) {
           return
         }
         const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''

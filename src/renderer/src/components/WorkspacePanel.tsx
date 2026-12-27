@@ -382,6 +382,7 @@ export function WorkspacePanel() {
   const pickFiles = useStore((s) => s.pickWorkspaceFiles)
   const pushNotice = useStore((s) => s.pushNotice)
   const openWorkspaceFile = useStore((s) => s.openWorkspaceFile)
+  const loadStats = useStore((s) => s.loadStats)
   const previewPath = useStore((s) => s.workspacePreview?.path ?? '')
 
   // 懒加载文件树：根目录常刷，展开过的目录跟着刷，未展开的不读。
@@ -398,8 +399,15 @@ export function WorkspacePanel() {
     setExpanded([])
     setRootInfo(null)
     void loadRoot()
+    void loadStats()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId])
+
+  // 运行状态变化（开始 / 结束）时刷新主进程的「本轮统计」
+  useEffect(() => {
+    void loadStats()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running])
 
   // 工作区根状态（默认沙箱 / 用户自选目录 / 目录已失效）
   const [rootInfo, setRootInfo] = useState<WorkspaceInfoDto | null>(null)
@@ -593,6 +601,7 @@ export function WorkspacePanel() {
       void loadWorkspace()
       void refreshTree()
       void loadRoot()
+      void loadStats()
     }
     tick()
     const timer = window.setInterval(tick, 3000)
@@ -608,10 +617,36 @@ export function WorkspacePanel() {
   }, [workspace])
 
   const messages = active?.messages ?? []
-  const toolCalls = messages.reduce((sum, m) => sum + m.toolCalls.length, 0)
-  // 速度与命中取**最后一条有值的** assistant（原版 WorkspaceBar 的 getSpeedText/getCacheHitText）
-  const lastSpeed = lastAssistantValue(messages, (m) => (m.tokenSpeed > 0 ? m.tokenSpeed : 0))
-  const lastCacheHit = lastAssistantValue(messages, (m) => m.cacheHitRate)
+  // 工具调用数：Codex 轮次用最后一条 assistant 的时间线里的工具条目（命令 / 工具调用 / 联网 / 文件改动），
+  // 旧消息回退 toolCalls；主进程统计里的 rounds 优先（与时间线同口径）
+  const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
+  const codexToolCalls = (() => {
+    if (lastAssistant === undefined) {
+      return 0
+    }
+    let count = 0
+    for (const it of lastAssistant.codexItems ?? []) {
+      if (
+        it.type === 'commandExecution' ||
+        it.type === 'mcpToolCall' ||
+        it.type === 'dynamicToolCall' ||
+        it.type === 'webSearch' ||
+        it.type === 'fileChange'
+      ) {
+        count++
+      }
+    }
+    return count
+  })()
+  const legacyToolCalls = messages.reduce((sum, m) => sum + m.toolCalls.length, 0)
+  const toolCalls = stats !== null && stats.rounds > 0 ? stats.rounds : codexToolCalls > 0 ? codexToolCalls : legacyToolCalls
+  // 速度：主进程按「本轮正文长度 / 本轮用时」算好（结束后也能看到）；运行中/未刷新时用消息兜底
+  const lastSpeedFromMsg = lastAssistantValue(messages, (m) => (m.tokenSpeed > 0 ? m.tokenSpeed : 0))
+  const liveChars = lastAssistant !== undefined ? (lastAssistant.displayContent || lastAssistant.content).length : 0
+  const liveSpeed = workElapsedSec > 0 && liveChars > 0 ? liveChars / workElapsedSec : -1
+  const lastSpeed = stats !== null && stats.speed > 0 ? stats.speed : lastSpeedFromMsg > 0 ? lastSpeedFromMsg : liveSpeed
+  // 缓存命中：主进程按本轮 token 用量（cached / input）计算；旧消息回退 cacheHitRate
+  const lastCacheHit = stats !== null && stats.cacheHit >= 0 ? stats.cacheHit : lastAssistantValue(messages, (m) => m.cacheHitRate)
   const files = workspace.filter((e) => !e.isDirectory).length
 
   // 原版 WorkspaceBar：任务执行中禁掉上传/导出，避免和正在跑的工具抢工作区
