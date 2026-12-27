@@ -278,7 +278,11 @@ export function codexEffectiveSandboxMode(settings: CodexSettingsDto): string {
  * 每轮 turn/start 下发的 SandboxPolicy（显式下发，避免上一轮的 sandboxPolicy 覆盖残留到下一轮）。
  * workspace-write 允许网络访问（与 8.0 终端行为一致：pip/下载/接口调用不被拦）。
  */
-export function codexSandboxPolicy(settings: CodexSettingsDto, cwd: string): Record<string, unknown> {
+export function codexSandboxPolicy(
+  settings: CodexSettingsDto,
+  cwd: string,
+  extraWritableRoots: string[] = []
+): Record<string, unknown> {
   const mode = codexEffectiveSandboxMode(settings);
   if (mode === 'read-only') {
     return { type: 'readOnly', networkAccess: false };
@@ -286,9 +290,15 @@ export function codexSandboxPolicy(settings: CodexSettingsDto, cwd: string): Rec
   if (mode === 'danger-full-access') {
     return { type: 'dangerFullAccess' };
   }
+  const roots: string[] = [];
+  for (const root of [cwd, ...extraWritableRoots]) {
+    if (typeof root === 'string' && root !== '' && roots.indexOf(root) < 0) {
+      roots.push(root);
+    }
+  }
   return {
     type: 'workspaceWrite',
-    writableRoots: cwd !== '' ? [cwd] : [],
+    writableRoots: roots,
     networkAccess: true,
     excludeTmpdirEnvVar: false,
     excludeSlashTmp: false
@@ -354,12 +364,7 @@ export function buildCodexConfigToml(
   lines.push('web_search = ' + tomlString(settings.webSearchMode));
   lines.push('hide_agent_reasoning = false');
   lines.push('');
-  // 关闭 Codex 自带插件市场（启动时会向 CODEX_HOME/.tmp/plugins 克隆约 115MB 的官方插件仓；
-  // 本应用只用本地 MCP + CODEX_HOME/skills 里的 Office 技能，技能加载不受影响）。
-  lines.push('[features]');
-  lines.push('plugins = false');
-  lines.push('recommended_plugins = false');
-  lines.push('');
+  // 不再关闭 Codex 原生插件市场 / 推荐插件：完整保留 Codex 的插件、技能与工具能力
   // 工作区可写沙箱：允许联网（终端里的 pip/下载/接口调用与 8.0 行为一致）
   lines.push('[sandbox_workspace_write]');
   lines.push('network_access = true');
@@ -433,9 +438,8 @@ export function buildCodexModelCatalog(settings: CodexSettingsDto): string {
       meta?.inputModalities !== undefined && meta.inputModalities.length > 0
         ? meta.inputModalities.slice()
         : ['text', 'image'];
-    if (meta?.baseInstructions !== undefined && meta.baseInstructions.trim() !== '') {
-      entry['base_instructions'] = meta.baseInstructions.trim();
-    }
+    // 统一使用 Codex 原生完整 base_instructions：预设表里部分条目带的是旧版单句指令（"You are Codex, a coding agent based on …"），
+    // 会把模型行为限制成「只有一个终端」，这里不再覆盖。
     models.push(entry);
   });
   return JSON.stringify({ models }, null, 2) + '\n';

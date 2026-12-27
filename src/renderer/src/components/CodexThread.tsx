@@ -31,6 +31,71 @@ function firstLine(text: string | undefined, max = 120): string {
   return line.length > max ? line.slice(0, max) + '…' : line
 }
 
+/** 命令展示形态：去掉 Codex 包在命令外面的 shell 可执行文件长路径，只留实际命令（带 Shell 简写标签） */
+export interface ShellCommandView {
+  label: string
+  text: string
+}
+
+function stripWrappingQuotes(text: string): string {
+  const t = text.trim()
+  if (t.length >= 2 && ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"')))) {
+    // Codex 对 PowerShell 命令用单引号包裹时，内部单引号会双写（''）
+    return t.slice(1, -1).replace(/''/g, "'")
+  }
+  return t
+}
+
+export function simplifyShellCommand(command: string | undefined): ShellCommandView {
+  const raw = (command ?? '').trim()
+  if (raw === '') {
+    return { label: '', text: '' }
+  }
+  let executable = ''
+  let rest = ''
+  if (raw.startsWith('"')) {
+    const end = raw.indexOf('"', 1)
+    if (end > 0) {
+      executable = raw.slice(1, end)
+      rest = raw.slice(end + 1).trim()
+    } else {
+      executable = raw
+    }
+  } else {
+    const sp = raw.search(/\s/)
+    if (sp < 0) {
+      executable = raw
+    } else {
+      executable = raw.slice(0, sp)
+      rest = raw.slice(sp + 1).trim()
+    }
+  }
+  const base = (executable.split(/[\\/]/).pop() ?? executable).toLowerCase()
+  const extractAfter = (re: RegExp): string => {
+    const m = rest.match(re)
+    if (m === null) {
+      return ''
+    }
+    return stripWrappingQuotes(rest.slice((m.index ?? 0) + m[0].length).trim())
+  }
+  if (base === 'powershell.exe' || base === 'powershell' || base === 'pwsh.exe' || base === 'pwsh') {
+    const label = base.startsWith('pwsh') ? 'pwsh' : 'PowerShell'
+    const inner = extractAfter(/(?:^|\s)-(?:command|c)(?:\s+|$)/i)
+    return { label, text: inner !== '' ? inner : raw }
+  }
+  if (base === 'cmd.exe' || base === 'cmd') {
+    const inner = extractAfter(/(?:^|\s)\/c(?:\s+|$)/i)
+    return { label: 'cmd', text: inner !== '' ? inner : raw }
+  }
+  if (base === 'bash.exe' || base === 'bash' || base === 'sh.exe' || base === 'sh' || base === 'zsh') {
+    const inner = extractAfter(/(?:^|\s)-(?:lc|c)(?:\s+|$)/i)
+    if (inner !== '') {
+      return { label: 'bash', text: inner }
+    }
+  }
+  return { label: '', text: raw }
+}
+
 function diffStats(diff: string | undefined): { add: number; del: number } {
   let add = 0
   let del = 0
@@ -190,7 +255,8 @@ export function CodexItemCard({ item }: { item: CodexItemDto }) {
   }
 
   if (item.type === 'commandExecution') {
-    const cmd = firstLine(item.command)
+    const view = simplifyShellCommand(item.command)
+    const cmd = firstLine(view.text)
     const failed = item.status === 'failed' || (item.exitCode !== null && item.exitCode !== undefined && item.exitCode !== 0)
     const dur = durationText(item.durationMs)
     const verb =
@@ -205,16 +271,17 @@ export function CodexItemCard({ item }: { item: CodexItemDto }) {
               : '已运行'
     const exitNote =
       failed && item.exitCode !== null && item.exitCode !== undefined ? `退出码 ${item.exitCode}` : ''
-    const hasDetails = (item.command ?? '') !== '' || (item.output ?? '') !== ''
+    const hasDetails = view.text !== '' || (item.output ?? '') !== ''
+    const labelPart = view.label !== '' ? view.label + ' · ' : ''
     return (
       <TimelineRow
         icon={<IconCode size={14} />}
         status={item.status}
         note={exitNote}
         expandable={hasDetails}
-        text={`${verb} ${cmd}`}
+        text={`${verb} ${labelPart}${cmd}`}
       >
-        {item.command !== undefined && item.command !== '' ? <pre className="cx-tl-pre">{item.command}</pre> : null}
+        {view.text !== '' ? <pre className="cx-tl-pre">{view.text}</pre> : null}
         {item.cwd !== undefined && item.cwd !== '' ? <div className="cx-tl-meta">工作目录：{item.cwd}</div> : null}
         {item.output !== undefined && item.output !== '' ? (
           <pre className="cx-tl-output">{item.output.length > 20000 ? item.output.slice(-20000) : item.output}</pre>

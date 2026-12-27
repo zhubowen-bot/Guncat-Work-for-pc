@@ -230,10 +230,74 @@ const common = [
   // /noconfig：csc.rsp 会默认引用**运行时目录**下的 System.dll 等，与下面显式引用的
   // ref 目录版本是同一个标识但不同路径，编译器会直接报 CS1703 重复引用。
   ['/noconfig'],
-  ['/win32icon:' + icoPath],
-  ['/win32manifest:' + useManifest],
   ...refs.map((r) => ['/r:' + r])
 ].flat()
+// 100MB+ 的安装包用 rcedit 写版本信息会失败（Unable to commit changes），
+// 若本机有 Windows SDK 的 rc.exe，就把图标 / 清单 / VERSIONINFO 一起编成 .res 交给 csc /win32res。
+function findRcExe() {
+  const kitsRoot = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin'
+  try {
+    const versions = fs.readdirSync(kitsRoot).sort().reverse()
+    for (const v of versions) {
+      for (const arch of ['x64', 'x86']) {
+        const p = path.join(kitsRoot, v, arch, 'rc.exe')
+        if (fs.existsSync(p)) return p
+      }
+    }
+  } catch {
+    // 没有 Windows Kits
+  }
+  return null
+}
+function rcEscape(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+function buildSetupRes(rcExe, resPath) {
+  const ver4 = version.split('.').concat(['0', '0', '0', '0']).slice(0, 4).join(',')
+  const verText = ver4.replace(/,/g, '.')
+  const rcText =
+    '#pragma code_page(65001)\n' +
+    '1 ICON "' + rcEscape(icoPath) + '"\n' +
+    '1 24 "' + rcEscape(useManifest) + '"\n' +
+    '1 VERSIONINFO\n' +
+    'FILEVERSION ' + ver4 + '\n' +
+    'PRODUCTVERSION ' + ver4 + '\n' +
+    'FILEFLAGSMASK 0x3fL\n' +
+    'FILEFLAGS 0x0L\n' +
+    'FILEOS 0x40004L\n' +
+    'FILETYPE 0x1L\n' +
+    'FILESUBTYPE 0x0L\n' +
+    'BEGIN\n' +
+    '  BLOCK "StringFileInfo"\n' +
+    '  BEGIN\n' +
+    '    BLOCK "040904b0"\n' +
+    '    BEGIN\n' +
+    '      VALUE "CompanyName", "' + rcEscape(pkg.author || '') + '"\n' +
+    '      VALUE "FileDescription", "' + rcEscape(appName + ' 安装程序') + '"\n' +
+    '      VALUE "FileVersion", "' + verText + '"\n' +
+    '      VALUE "InternalFilename", "' + rcEscape(path.basename(outExe)) + '"\n' +
+    '      VALUE "LegalCopyright", "' + rcEscape(pkg.license || '') + '"\n' +
+    '      VALUE "OriginalFilename", "' + rcEscape(path.basename(outExe)) + '"\n' +
+    '      VALUE "ProductName", "' + rcEscape(appName) + '"\n' +
+    '      VALUE "ProductVersion", "' + verText + '"\n' +
+    '    END\n' +
+    '  END\n' +
+    '  BLOCK "VarFileInfo"\n' +
+    '  BEGIN\n' +
+    '    VALUE "Translation", 0x409, 1200\n' +
+    '  END\n' +
+    'END\n'
+  const rcPath = resPath.replace(/\.res$/, '.rc')
+  // 带 BOM 的 UTF-8：rc.exe 按 code_page(65001) 读取中文描述
+  fs.writeFileSync(rcPath, '\ufeff' + rcText, 'utf8')
+  run(rcExe, ['/nologo', '/fo', resPath, rcPath])
+}
+const rcExe = findRcExe()
+const setupResPath = path.join(buildDir, 'setup-res.res')
+if (rcExe !== null && useManifest !== undefined) {
+  fs.mkdirSync(buildDir, { recursive: true })
+  buildSetupRes(rcExe, setupResPath)
+}
 
 const xamlRes = (name, file) => ['/resource:' + path.join(srcDir, file) + ',' + name]
 
@@ -243,6 +307,8 @@ run(csc, [
   ...common,
   ...[
     ['/out:' + uninstallerExe],
+    ['/win32icon:' + icoPath],
+    ['/win32manifest:' + useManifest],
     xamlRes('ThemeXaml', 'theme.xaml'),
     xamlRes('ShellXaml', 'shell.xaml'),
     xamlRes('UninstallXaml', 'uninstall.xaml'),
@@ -271,6 +337,7 @@ run(csc, [
   ...common,
   ...[
     ['/out:' + outExe],
+    ...(rcExe !== null ? [['/win32res:' + setupResPath]] : [['/win32icon:' + icoPath], ['/win32manifest:' + useManifest]]),
     xamlRes('ThemeXaml', 'theme.xaml'),
     xamlRes('ShellXaml', 'shell.xaml'),
     xamlRes('SetupXaml', 'setup.xaml'),
@@ -311,7 +378,11 @@ async function stampVersion(exe, description) {
   }
 }
 
-await stampVersion(outExe, `${appName} 安装程序`)
+if (rcExe !== null) {
+  step(`已通过 rc.exe 写入版本信息（图标 / 清单 / VERSIONINFO）：${path.basename(outExe)} → ${version}`)
+} else {
+  await stampVersion(outExe, `${appName} 安装程序`)
+}
 
 // ===== 9. 开发用：渲染界面各页 =====
 if (has('--shots')) {

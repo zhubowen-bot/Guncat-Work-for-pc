@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { GuncatUiBlock } from '@renderer/guncat-ui/GuncatUiBlock'
 import { CodexSidebar } from '@renderer/components/CodexSidebar'
-import { CodexThread, CodexItemCard } from '@renderer/components/CodexThread'
+import { CodexThread, CodexItemCard, simplifyShellCommand } from '@renderer/components/CodexThread'
 import { CodexComposer } from '@renderer/components/CodexComposer'
 import { CodexSettings } from '@renderer/components/CodexSettings'
 import { CodexApprovalCard } from '@renderer/components/CodexApprovalCard'
@@ -348,5 +348,6 @@ export {
   defaultCodexSettings,
   normalizeCodexSettings,
   tableOcrModel,
-  tableOcrProfile
+  tableOcrProfile,
+  simplifyShellCommand
 }

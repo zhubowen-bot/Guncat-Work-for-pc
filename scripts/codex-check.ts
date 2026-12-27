@@ -87,6 +87,10 @@ async function main(): Promise<void> {
     'config.toml：工作区可写沙箱允许联网',
     configToml.includes('[sandbox_workspace_write]') && configToml.includes('network_access = true')
   )
+  check(
+    'config.toml：不再关闭插件市场 / 推荐插件（完整 Codex 功能）',
+    !configToml.includes('plugins = false') && !configToml.includes('[features]')
+  )
   if (process.platform === 'win32') {
     check(
       'config.toml：写入 [windows] sandbox = "mxc"（避免 Windows 上 workspace-write 被降级为只读拦截全部命令）',
@@ -99,6 +103,27 @@ async function main(): Promise<void> {
     models: Array<Record<string, unknown>>
   }
   check('模型目录：登记 deepseek-flash', catalog.models.length === 1 && catalog.models[0]['slug'] === 'deepseek-flash')
+  const modelEntry = catalog.models[0]
+  check(
+    '模型目录：恢复 Codex 原生能力字段（freeform apply_patch / 原生联网搜索 / 并行工具调用 / unified_exec / verbosity / 原图细节）',
+    modelEntry['apply_patch_tool_type'] === 'freeform' &&
+      modelEntry['supports_search_tool'] === true &&
+      modelEntry['web_search_tool_type'] === 'text_and_image' &&
+      modelEntry['supports_parallel_tool_calls'] === true &&
+      modelEntry['shell_type'] === 'unified_exec' &&
+      modelEntry['support_verbosity'] === true &&
+      modelEntry['supports_image_detail_original'] === true
+  )
+  check(
+    '模型目录：恢复 Codex 原生 base_instructions（不再是单句）+ 原生技能/插件说明开关',
+    typeof modelEntry['base_instructions'] === 'string' &&
+      (modelEntry['base_instructions'] as string).length > 10000 &&
+      (modelEntry['base_instructions'] as string).includes('You are Codex') &&
+      modelEntry['include_skills_usage_instructions'] === true &&
+      modelEntry['include_plugin_usage_instructions'] === true &&
+      Array.isArray(modelEntry['experimental_supported_tools']) &&
+      (modelEntry['experimental_supported_tools'] as string[]).includes('clock')
+  )
   const agentsMd = fs.readFileSync(path.join(home, 'AGENTS.md'), 'utf8')
   check('AGENTS.md：写入个性化指令', agentsMd.includes('始终用简体中文回答。'))
   check(
@@ -108,17 +133,27 @@ async function main(): Promise<void> {
       agentsMd.includes('仅用于 Office Studio') &&
       agentsMd.includes('unsupported call')
   )
+  const resourceSkillIds = fs
+    .readdirSync(path.join(resourcesRoot, 'skills'), { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && fs.existsSync(path.join(resourcesRoot, 'skills', e.name, 'SKILL.md')))
+    .map((e) => e.name)
   check(
-    'Office 技能复制进 CODEX_HOME/skills（docx / ppt / xlsx）',
-    ['docx', 'ppt', 'xlsx'].every((id) => fs.existsSync(path.join(home, 'skills', id, 'SKILL.md')))
+    '全部 Guncat 技能复制进 CODEX_HOME/skills（不再只复制 docx/ppt/xlsx 三支）',
+    resourceSkillIds.length >= 40 &&
+      resourceSkillIds.every((id) => fs.existsSync(path.join(home, 'skills', id, 'SKILL.md')))
   )
   const skillCopy = fs.readFileSync(path.join(home, 'skills', 'ppt', 'SKILL.md'), 'utf8')
+  const pptFront = skillCopy.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/)
   check(
-    'Office 技能副本带 Codex 运行提示（终端 python 优先、吞掉旧工具名）',
-    skillCopy.startsWith('> **电脑版（Codex CLI）运行提示**') &&
+    '技能副本：YAML frontmatter 仍在文件最开头（Codex 可识别）+ 运行提示插在 frontmatter 之后',
+    pptFront !== null &&
+      skillCopy.startsWith('---') &&
+      skillCopy.includes('name: ppt') &&
+      !skillCopy.startsWith('> **电脑版（Codex CLI）运行提示**') &&
+      pptFront !== null &&
+      skillCopy.indexOf('> **电脑版（Codex CLI）运行提示**') > pptFront[0].length &&
       skillCopy.includes('guncat_office') &&
-      skillCopy.includes('load_skill') &&
-      !fs.readFileSync(path.join(resourcesRoot, 'skills', 'ppt', 'SKILL.md'), 'utf8').startsWith('> **电脑版（Codex CLI）运行提示**')
+      skillCopy.includes('load_skill')
   )
 
   console.log('\n2. 本地 MCP 工具桥（run_python + Office Studio）')
@@ -245,25 +280,25 @@ async function main(): Promise<void> {
         res.end(sse)
       }
       if (rawInputJson.includes('多段流式测试')) {
-        // 多段流式：思考(summary) → 中途回复 → 工具调用 → 思考(原始文本) → 最终回复
+        // 多段流式：思考(summary) → 中途回复 → 工具调用 → 思考(原始文本) → 最终回复（两次响应重复用 rs_1 / msg_1，覆盖网关复用 item id 的情况）
         if (!hasToolOutput) {
           mockToolRounds++
           sendSse([
-            { type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs_a', summary: [], content: [] } },
+            { type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs_1', summary: [], content: [] } },
             {
               type: 'response.reasoning_summary_part.added',
-              item_id: 'rs_a',
+              item_id: 'rs_1',
               summary_index: 0,
               part: { type: 'summary_text', text: '' }
             },
-            { type: 'response.reasoning_summary_text.delta', item_id: 'rs_a', summary_index: 0, delta: '先确认工作区。' },
-            { type: 'response.output_item.done', item: { type: 'reasoning', id: 'rs_a', summary: ['先确认工作区。'], content: [] } },
-            { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_a1', content: [] } },
-            { type: 'response.output_text.delta', item_id: 'msg_a1', content_index: 0, delta: '我先检查' },
-            { type: 'response.output_text.delta', item_id: 'msg_a1', content_index: 0, delta: '一下环境。' },
+            { type: 'response.reasoning_summary_text.delta', item_id: 'rs_1', summary_index: 0, delta: '先确认工作区。' },
+            { type: 'response.output_item.done', item: { type: 'reasoning', id: 'rs_1', summary: ['先确认工作区。'], content: [] } },
+            { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_1', content: [] } },
+            { type: 'response.output_text.delta', item_id: 'msg_1', content_index: 0, delta: '我先检查' },
+            { type: 'response.output_text.delta', item_id: 'msg_1', content_index: 0, delta: '一下环境。' },
             {
               type: 'response.output_item.done',
-              item: { type: 'message', role: 'assistant', id: 'msg_a1', content: [{ type: 'output_text', text: '我先检查一下环境。' }] }
+              item: { type: 'message', role: 'assistant', id: 'msg_1', content: [{ type: 'output_text', text: '我先检查一下环境。' }] }
             },
             {
               type: 'response.output_item.added',
@@ -294,17 +329,17 @@ async function main(): Promise<void> {
           return
         }
         sendSse([
-          { type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs_b', summary: [], content: [] } },
-          { type: 'response.reasoning_text.delta', item_id: 'rs_b', content_index: 0, delta: '工具已返回，组织最终答复。' },
+          { type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs_1', summary: [], content: [] } },
+          { type: 'response.reasoning_text.delta', item_id: 'rs_1', content_index: 0, delta: '工具已返回，组织最终答复。' },
           {
             type: 'response.output_item.done',
-            item: { type: 'reasoning', id: 'rs_b', summary: [], content: [{ type: 'reasoning_text', text: '工具已返回，组织最终答复。' }] }
+            item: { type: 'reasoning', id: 'rs_1', summary: [], content: [{ type: 'reasoning_text', text: '工具已返回，组织最终答复。' }] }
           },
-          { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_a2', content: [] } },
-          { type: 'response.output_text.delta', item_id: 'msg_a2', content_index: 0, delta: '最终回答：完成。' },
+          { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_1', content: [] } },
+          { type: 'response.output_text.delta', item_id: 'msg_1', content_index: 0, delta: '最终回答：完成。' },
           {
             type: 'response.output_item.done',
-            item: { type: 'message', role: 'assistant', id: 'msg_a2', content: [{ type: 'output_text', text: '最终回答：完成。' }] }
+            item: { type: 'message', role: 'assistant', id: 'msg_1', content: [{ type: 'output_text', text: '最终回答：完成。' }] }
           },
           { type: 'response.completed', response: { id: 'resp_multi_2', usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } }
         ])
@@ -339,6 +374,51 @@ async function main(): Promise<void> {
             }
           },
           { type: 'response.completed', response: { id: 'resp_exec_1', usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } }
+        ])
+        return
+      }
+      if (rawInputJson.includes('STEER-TEST')) {
+        if (!hasToolOutput) {
+          // 第一阶段：先给一条中途回复，再发起一个耗时命令（给用户留出插话 turn/steer 的窗口）
+          const execArgs = JSON.stringify({
+            cmd: 'Start-Sleep -Milliseconds 1400; Write-Output TOOL-DONE',
+            justification: '',
+            login: false,
+            max_output_tokens: 2000,
+            prefix_rule: [],
+            sandbox_permissions: 'use_default',
+            shell: 'powershell',
+            tty: false,
+            workdir: path.join(svcDataRoot, 'workspace')
+          })
+          sendSse([
+            { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_1', content: [] } },
+            { type: 'response.output_text.delta', item_id: 'msg_1', content_index: 0, delta: 'BEFORE STEER DONE' },
+            {
+              type: 'response.output_item.done',
+              item: { type: 'message', role: 'assistant', id: 'msg_1', content: [{ type: 'output_text', text: 'BEFORE STEER DONE' }] }
+            },
+            {
+              type: 'response.output_item.added',
+              item: { type: 'function_call', id: 'fc_steer', call_id: 'call_steer', name: 'exec_command', arguments: '', status: 'in_progress' }
+            },
+            {
+              type: 'response.output_item.done',
+              item: { type: 'function_call', id: 'fc_steer', call_id: 'call_steer', name: 'exec_command', arguments: execArgs, status: 'completed' }
+            },
+            { type: 'response.completed', response: { id: 'resp_steer_1', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } }
+          ])
+          return
+        }
+        // 工具执行期间用户插话：Codex 把插话并入下一次模型请求；再次用 msg_1 作为 agentMessage id
+        sendSse([
+          { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_1', content: [] } },
+          { type: 'response.output_text.delta', item_id: 'msg_1', content_index: 0, delta: '收到插话，继续。' },
+          {
+            type: 'response.output_item.done',
+            item: { type: 'message', role: 'assistant', id: 'msg_1', content: [{ type: 'output_text', text: '收到插话，继续。' }] }
+          },
+          { type: 'response.completed', response: { id: 'resp_steer_2', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } }
         ])
         return
       }
@@ -503,6 +583,16 @@ async function main(): Promise<void> {
     })
   try {
     await service.init()
+    if (process.platform === 'win32') {
+      const rtRoot = path.join(svcDataRoot, 'files', 'python-runtime')
+      const rtDirs = fs.existsSync(rtRoot) ? fs.readdirSync(rtRoot).filter((n) => !n.startsWith('.')) : []
+      check(
+        '沙箱 Python 运行时已准备（复制到应用数据目录，带 python.exe / python3.exe）',
+        rtDirs.length > 0 &&
+          fs.existsSync(path.join(rtRoot, rtDirs[0], 'python.exe')) &&
+          fs.existsSync(path.join(rtRoot, rtDirs[0], 'python3.exe'))
+      )
+    }
     const finishWork = waitFinish(workConv.id)
     await service.send(workConv.id, '你好')
     await finishWork
@@ -636,6 +726,51 @@ async function main(): Promise<void> {
     check(
       '多段流式：最终回复完成后发出 message:patched',
       emitted.some((e) => e.type === 'message:patched' && e.conversationId === multiConv.id && e.patch.content === '最终回答：完成。')
+    )
+
+    // 插话（turn/steer）：拆出新 assistant 消息承接插话之后的回复，用户气泡后面能看到回复而不是「停了」
+    const steerConv = Conversation.create('work', '', 'work')
+    conversations.set(steerConv.id, steerConv)
+    const finishSteer = waitFinish(steerConv.id)
+    const firstSend = service.send(steerConv.id, 'STEER-TEST 慢任务')
+    await firstSend
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await service.send(steerConv.id, '我的插话')
+    await finishSteer
+    const steerMsgs = steerConv.messages
+    const steerItem = (idx: number): Array<Record<string, unknown>> => {
+      try {
+        return JSON.parse(steerMsgs[idx]?.codexItemsJson ?? '[]') as Array<Record<string, unknown>>
+      } catch {
+        return []
+      }
+    }
+    check(
+      '插话：消息顺序为 用户 → 旧回复 → 插话 → 新回复（新开 assistant 承接插话后的输出）',
+      steerMsgs.length === 4 &&
+        steerMsgs[0].role === 'user' &&
+        steerMsgs[1].role === 'assistant' &&
+        steerMsgs[1].content === 'BEFORE STEER DONE' &&
+        steerMsgs[2].role === 'user' &&
+        steerMsgs[2].content === '我的插话' &&
+        steerMsgs[3].role === 'assistant' &&
+        steerMsgs[3].content === '收到插话，继续。',
+      steerMsgs.map((m) => m.role + ':' + m.content.slice(0, 18)).join(' | ')
+    )
+    check(
+      '插话：用户消息不重复追加',
+      steerMsgs.filter((m) => m.role === 'user' && m.content === '我的插话').length === 1
+    )
+    check(
+      '插话：两条 assistant 各自保留 agentMessage（复用 msg_1 也不会被合并/覆盖）',
+      steerItem(1).some((it) => it['type'] === 'agentMessage' && it['text'] === 'BEFORE STEER DONE') &&
+        steerItem(3).some((it) => it['type'] === 'agentMessage' && it['text'] === '收到插话，继续。')
+    )
+    check(
+      '插话：turn:finished 落在新的 assistant 消息上',
+      emitted.some(
+        (e) => e.type === 'turn:finished' && e.conversationId === steerConv.id && e.messageId === steerMsgs[3]?.id && e.status === 'ok'
+      )
     )
 
     // 终端执行：「从不审批 + 工作区可写」按完全权限执行，终端里的 python 可直接 import 随包 guncat_office

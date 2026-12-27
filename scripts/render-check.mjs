@@ -91,6 +91,25 @@ check('助手最终答复（Markdown）', workThread.includes('本季营收 1,28
 check('推理折叠（思考过程）', workThread.includes('思考过程') && workThread.includes('先确认口径'))
 check('工具时间线：汇总行（已编辑 1 个文件 已运行 3 条命令）', workThread.includes('cx-timeline') && workThread.includes('已编辑 1 个文件 已运行 3 条命令'))
 check('时间线：命令执行行（已运行 + 命令）', workThread.includes('已在 1.2s 内运行') && workThread.includes('python analyze.py data/sales.csv'))
+const psCard = mod.renderItem({
+  id: 'ps1',
+  type: 'commandExecution',
+  command: `"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'Get-ChildItem -Force'`,
+  status: 'completed',
+  exitCode: 0,
+  durationMs: 1200,
+  output: ''
+})
+check(
+  '命令展示：去掉 PowerShell 长路径前缀，简化成「PowerShell · 实际命令」',
+  psCard.includes('PowerShell · Get-ChildItem -Force') && !psCard.includes('WindowsPowerShell')
+)
+check('命令展示：解析器兼容 -NoProfile -Command "..." 与普通命令', (() => {
+  const a = mod.simplifyShellCommand(`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'Get-Location; Get-Date'`)
+  const b = mod.simplifyShellCommand('python analyze.py data/sales.csv')
+  const c = mod.simplifyShellCommand(`"C:\\WINDOWS\\system32\\cmd.exe" /c dir`)
+  return a.label === 'PowerShell' && a.text === 'Get-Location; Get-Date' && b.label === '' && b.text === 'python analyze.py data/sales.csv' && c.label === 'cmd' && c.text === 'dir'
+})())
 check('时间线：文件改动行（已编辑 + 路径 + 增删数）', workThread.includes('report/summary.md') && workThread.includes('+2 -1'))
 check('时间线：MCP 工具调用行（已调用 guncat · run_python）', workThread.includes('已调用 guncat · run_python'))
 check('时间线：联网搜索行（已搜索）', workThread.includes('已搜索') && workThread.includes('2024 Q3 行业报告'))
@@ -351,6 +370,14 @@ check(
     wsPolicy.networkAccess === true &&
     roPolicy.type === 'readOnly'
 )
+const wsPolicyWithPy = mod.codexSandboxPolicy({ ...withProfile, approvalPolicy: 'on-request', sandboxMode: 'workspace-write' }, 'C:/ws', ['C:/py-runtime'])
+check(
+  '每轮沙箱策略：可追加额外可写根（沙箱 Python 运行时目录），并去重',
+  Array.isArray(wsPolicyWithPy.writableRoots) &&
+    wsPolicyWithPy.writableRoots.includes('C:/ws') &&
+    wsPolicyWithPy.writableRoots.includes('C:/py-runtime') &&
+    wsPolicyWithPy.writableRoots.length === 2
+)
 check(
   'AGENTS.md：内置终端优先 + run_python 仅限 Office Studio（个性化指令为空也写入）',
   mod.buildCodexAgentsMd(mod.normalizeCodexSettings({ ...withProfile, personalInstructions: '' })).includes('执行方式：终端优先') &&
@@ -358,12 +385,39 @@ check(
     mod.buildCodexAgentsMd(withProfile).includes('unsupported call')
 )
 check('config.toml：不带 ChatGPT 账号登录相关字段', !toml.includes('chatgpt') && !toml.includes('login'))
+check(
+  'config.toml：不再关闭 Codex 原生插件（无 plugins = false / recommended_plugins = false / [features] 段）',
+  !toml.includes('plugins = false') && !toml.includes('recommended_plugins = false') && !toml.includes('[features]')
+)
 const auth = JSON.parse(mod.buildCodexAuthJson(withProfile))
 check('auth.json：OPENAI_API_KEY 写入当前方案 Key', auth.OPENAI_API_KEY === 'sk-x')
 const catalog = JSON.parse(mod.buildCodexModelCatalog(withProfile))
 check('模型目录：登记方案的全部模型', catalog.models.length === 2 && catalog.models[0].slug === 'deepseek-flash' && catalog.models[1].slug === 'deepseek-v4-pro')
 check('模型目录：包含推理档位与默认档位', Array.isArray(catalog.models[0].supported_reasoning_levels) && catalog.models[0].supported_reasoning_levels.length > 0 && typeof catalog.models[0].default_reasoning_level === 'string')
 check('模型目录：必填字段完整（shell_type / base_instructions / supports_parallel_tool_calls）', catalog.models[0].shell_type !== undefined && typeof catalog.models[0].base_instructions === 'string' && 'supports_parallel_tool_calls' in catalog.models[0])
+check(
+  '模型目录：恢复 Codex 原生能力（freeform apply_patch / 原生联网搜索 / 并行工具调用 / unified_exec / verbosity / 原图细节）',
+  catalog.models[0].apply_patch_tool_type === 'freeform' &&
+    catalog.models[0].supports_search_tool === true &&
+    catalog.models[0].web_search_tool_type === 'text_and_image' &&
+    catalog.models[0].supports_parallel_tool_calls === true &&
+    catalog.models[0].shell_type === 'unified_exec' &&
+    catalog.models[0].support_verbosity === true &&
+    catalog.models[0].supports_image_detail_original === true &&
+    catalog.models[0].default_reasoning_summary === 'auto'
+)
+check(
+  '模型目录：恢复 Codex 原生完整 base_instructions + 实验工具 + 技能/插件说明开关',
+  typeof catalog.models[0].base_instructions === 'string' &&
+    catalog.models[0].base_instructions.length > 10000 &&
+    catalog.models[0].base_instructions.includes('You are Codex') &&
+    catalog.models[0].base_instructions.includes('apply_patch') &&
+    Array.isArray(catalog.models[0].experimental_supported_tools) &&
+    catalog.models[0].experimental_supported_tools.includes('clock') &&
+    catalog.models[0].include_skills_usage_instructions === true &&
+    catalog.models[0].include_plugin_usage_instructions === true &&
+    catalog.models[0].include_apps_usage_instructions === true
+)
 check('个性化指令写入 AGENTS.md', mod.buildCodexAgentsMd(withProfile).includes('始终用简体中文回答。'))
 check('模型推理档位：预设模型取预设声明', mod.codexModelReasoningLevels(profile, 'deepseek-flash').includes('high'))
 check('模型推理档位：未知模型回退默认档位', mod.codexModelReasoningLevels({ ...profile, presetId: 'custom' }, 'x').join(',') === mod.CODEX_DEFAULT_REASONING_LEVELS.join(','))

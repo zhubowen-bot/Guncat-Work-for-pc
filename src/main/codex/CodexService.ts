@@ -33,6 +33,7 @@ import { bootLog } from '../bootlog'
 import { CodexAppServer, type JsonRpcId } from './CodexAppServer'
 import { CodexConfigStore } from './CodexConfigStore'
 import { GuncatMcpServer } from './GuncatMcpServer'
+import { prepareSandboxPython, type PythonRuntimeProvision } from './PythonRuntimeProvision'
 
 export interface CodexUsageRecord {
   conversationId: string
@@ -58,11 +59,20 @@ export interface CodexHost {
 
 interface RunState {
   convId: string
+  /** 当前承接输出的 assistant 消息（插话后会切到插话之后新开的 assistant 消息） */
   messageId: string
+  /** 本轮涉及的全部 assistant 消息（按时间顺序；插话会追加一条） */
+  messageIds: string[]
   threadId: string
   turnId: string
   startedAt: number
   retryNoted: boolean
+  /**
+   * 模型/网关可能在同一轮里重复使用同一个 item id（如 DeepSeek 网关每次响应都用 rs_1 / msg_1），
+   * 这里把「类型:协议 id」映射到本轮唯一的条目 id，避免多段思考/多条回复被合并成一条。
+   */
+  itemKeyByProto: Map<string, string>
+  itemKeySeq: number
 }
 
 interface PendingApproval {
@@ -99,6 +109,10 @@ export class CodexService {
   private runByThread: Map<string, RunState> = new Map()
   private pendingApprovals: Map<string, PendingApproval> = new Map()
   private lastUsage: Map<string, TokenUsageLike> = new Map()
+  /** 沙箱里可用的 Python 运行时（Windows 下把系统 Python 复制进应用数据目录，见 PythonRuntimeProvision） */
+  private pythonRuntime: PythonRuntimeProvision | null = null
+  /** item id 会被模型重复使用的类型（需要按 item/started 分配本轮唯一条目 id） */
+  private static readonly REUSED_ID_TYPES: Set<string> = new Set(['reasoning', 'agentMessage'])
 
   constructor(host: CodexHost) {
     this.host = host
@@ -194,6 +208,14 @@ export class CodexService {
     this.status.binaryPath = CodexService.resolveBinaryPath()
     this.status.codexHome = this.configStore.codexHome()
     this.configStore.load()
+    // Windows 沙箱里的终端跑不了 Microsoft Store 版 Python 的 WindowsApps 别名：
+    // 启动前把系统 Python 复制到应用数据目录，作为 PATH 前置与沙箱可写根（首次约几秒，之后复用）
+    try {
+      this.pythonRuntime = await prepareSandboxPython()
+    } catch (error) {
+      bootLog('[codex] 准备沙箱 Python 运行时失败: ' + String(error))
+      this.pythonRuntime = null
+    }
     this.configStore.applyToHome()
     await this.mcp.start()
     await this.startServer()
@@ -207,11 +229,28 @@ export class CodexService {
   private buildServerEnv(): Record<string, string> {
     const env: Record<string, string> = {}
     const pythonRoot = resource('python')
+    const pythonParts: string[] = [pythonRoot]
+    if (this.pythonRuntime !== null) {
+      for (const p of this.pythonRuntime.pythonPath) {
+        if (p !== '' && pythonParts.indexOf(p) < 0) {
+          pythonParts.push(p)
+        }
+      }
+    }
     const existingPythonPath = process.env.PYTHONPATH ?? ''
-    env.PYTHONPATH = existingPythonPath !== '' ? pythonRoot + path.delimiter + existingPythonPath : pythonRoot
+    if (existingPythonPath !== '') {
+      pythonParts.push(existingPythonPath)
+    }
+    env.PYTHONPATH = pythonParts.join(path.delimiter)
     env.GUNCAT_AIGC_MARK = AigcMark.isEnabled() ? '1' : '0'
     // 让 Codex 的 shell 里的 python 也能直接 import 随包 guncat_office（环境变量按同口径注入）
     env.PYTHONDONTWRITEBYTECODE = '1'
+    // Windows 沙箱内可执行的 Python：把复制出来的运行时目录放到 PATH 最前面（覆盖 WindowsApps 别名）
+    if (this.pythonRuntime !== null && this.pythonRuntime.binDir !== '') {
+      const currentPath = process.env.PATH ?? process.env.Path ?? ''
+      env.PATH = this.pythonRuntime.binDir + path.delimiter + currentPath
+      env.Path = env.PATH
+    }
     return env
   }
 
@@ -392,15 +431,19 @@ export class CodexService {
       this.host.emit({ type: 'conversation:title', conversationId, title: derived })
     }
 
+    let userMessageAppended = false
     const appendUserMessage = (): Message => {
       const msg = Message.ofUser(generateMessageId(), trimmed, trimmed, [])
       msg.timestamp = Date.now()
       conv.messages.push(msg)
       this.host.emit({ type: 'message:added', conversationId, message: this.toUserDto(msg) })
+      userMessageAppended = true
       return msg
     }
 
-    // 已有进行中的轮次：转成 steer（插话），不新建 assistant 消息
+    // 已有进行中的轮次：转成 steer（插话）。
+    // 插话成功后在本轮末尾新开一条 assistant 消息承接插话之后的输出，让用户的插话气泡后面继续出现回复，
+    // 而不是把回复写回插话上方那条旧消息里（否则看起来像「插话后直接停了」）。
     const activeRun = this.runs.get(conversationId)
     if (activeRun !== undefined && activeRun.turnId !== '') {
       appendUserMessage()
@@ -411,6 +454,14 @@ export class CodexService {
           expectedTurnId: activeRun.turnId,
           input: [{ type: 'text', text: trimmed, text_elements: [] }]
         })
+        const steerMsg = Message.ofAssistant(generateMessageId(), '')
+        steerMsg.timestamp = Date.now()
+        steerMsg.codexItemsJson = '[]'
+        conv.messages.push(steerMsg)
+        this.host.emit({ type: 'message:added', conversationId, message: this.toAssistantDto(steerMsg) })
+        activeRun.messageId = steerMsg.id
+        activeRun.messageIds.push(steerMsg.id)
+        await this.host.persistConversations()
         return
       } catch (error) {
         // 这轮其实已经不在了（刚好结束 / 被中断，客户端状态没来得及清）：清掉挂起状态，按新一轮继续，
@@ -428,9 +479,11 @@ export class CodexService {
     const mode = conv.mode === 'interactive' ? 'interactive' : 'work'
     const threadId = await this.ensureThread(server, conv, settings, mode)
 
-    // 追加用户消息 + 占位 assistant 消息
+    // 追加用户消息 + 占位 assistant 消息（插话失败转新一轮时用户消息已经追加过，不能重复追加）
     const now = Date.now()
-    appendUserMessage()
+    if (!userMessageAppended) {
+      appendUserMessage()
+    }
     const assistantMsg = Message.ofAssistant(generateMessageId(), '')
     assistantMsg.timestamp = now
     assistantMsg.codexItemsJson = '[]'
@@ -441,10 +494,13 @@ export class CodexService {
     const run: RunState = {
       convId: conversationId,
       messageId: assistantMsg.id,
+      messageIds: [assistantMsg.id],
       threadId,
       turnId: '',
       startedAt: now,
-      retryNoted: false
+      retryNoted: false,
+      itemKeyByProto: new Map(),
+      itemKeySeq: 0
     }
     this.runs.set(conversationId, run)
     this.runByThread.set(threadId, run)
@@ -495,8 +551,13 @@ export class CodexService {
             ? 'auto_review'
             : 'user',
         // 每轮显式下发沙箱策略（turn 级 sandboxPolicy 会持续生效到后续轮次，不能靠省略来回落）：
-        // 「从不审批 + 工作区可写」按完全权限执行，其余按设置里的沙箱模式。
-        sandboxPolicy: codexSandboxPolicy(settings, cwd),
+        // 「从不审批 + 工作区可写」按完全权限执行，其余按设置里的沙箱模式；
+        // 沙箱 Python 运行时目录加入可写根，沙箱内终端才能执行它。
+        sandboxPolicy: codexSandboxPolicy(
+          settings,
+          cwd,
+          this.pythonRuntime !== null && this.pythonRuntime.binDir !== '' ? [this.pythonRuntime.binDir] : []
+        ),
         // 请求推理摘要（auto）：支持 reasoning summary 的服务商会把「思考过程」摘要流式发回来，
         // 不支持的服务商自动忽略；部分服务商（如 DeepSeek）直接回原始 reasoning 文本，由 textDelta 兜底。
         summary: 'auto'
@@ -786,13 +847,35 @@ export class CodexService {
     const itemId = typeof params['itemId'] === 'string' ? (params['itemId'] as string) : ''
     const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
     switch (method) {
-      case 'item/started':
+      case 'item/started': {
+        const item = params['item'] as Record<string, unknown> | undefined
+        if (item === undefined || run === undefined) {
+          return
+        }
+        const type = typeof item['type'] === 'string' ? (item['type'] as string) : ''
+        const rawId = typeof item['id'] === 'string' ? (item['id'] as string) : ''
+        const key = CodexService.REUSED_ID_TYPES.has(type) && rawId !== '' ? this.claimItemKey(run, type, rawId) : ''
+        // 新条目开始：收尾之前仍未完成的 reasoning（summary 形态没有 item/completed）
+        this.finalizeOpenReasoning(run, key)
+        if (key !== '') {
+          this.handleItem(run, item, false, key)
+        } else {
+          this.handleItem(run, item, false)
+        }
+        return
+      }
       case 'item/completed': {
         const item = params['item'] as Record<string, unknown> | undefined
         if (item === undefined || run === undefined) {
           return
         }
-        this.handleItem(run, item, method === 'item/completed')
+        const type = typeof item['type'] === 'string' ? (item['type'] as string) : ''
+        const rawId = typeof item['id'] === 'string' ? (item['id'] as string) : ''
+        if (CodexService.REUSED_ID_TYPES.has(type) && rawId !== '') {
+          this.handleItem(run, item, true, this.ensureItemKey(run, type, rawId))
+        } else {
+          this.handleItem(run, item, true)
+        }
         return
       }
       case 'item/agentMessage/delta': {
@@ -800,25 +883,26 @@ export class CodexService {
         if (run === undefined || itemId === '' || delta === '') {
           return
         }
-        const item = this.mutateItem(
+        const key = this.ensureItemKey(run, 'agentMessage', itemId)
+        const mutated = this.mutateItem(
           run,
-          itemId,
-          { id: itemId, type: 'agentMessage', text: '', status: 'inProgress' },
+          key,
+          { id: key, type: 'agentMessage', text: '', status: 'inProgress' },
           (it) => {
             it.text = (it.text ?? '') + delta
             it.status = 'inProgress'
           }
         )
-        if (item === null) {
+        if (mutated === null) {
           return
         }
-        // 最新一条 agentMessage 同步到 message.content（复制/预览/统计口径）；中途回复留在 items 里
-        const msg = this.runMessage(run)
+        // 最新一条 agentMessage 同步到它所在消息的 content（复制/预览/统计口径）；中途回复留在 items 里
+        const msg = this.convMessages(run).find((m) => m.id === mutated.messageId)
         if (msg !== undefined) {
-          msg.content = item.text ?? ''
+          msg.content = mutated.item.text ?? ''
           msg.displayContent = msg.content
         }
-        this.emitItem(run, item)
+        this.emitItem(run, mutated.item, mutated.messageId)
         return
       }
       case 'item/reasoning/summaryPartAdded': {
@@ -826,15 +910,15 @@ export class CodexService {
           return
         }
         const summaryIndex = CodexService.indexParam(params, 'summaryIndex')
-        const item = this.mutateReasoning(run, itemId, (it) => {
+        const mutated = this.mutateReasoning(run, this.ensureItemKey(run, 'reasoning', itemId), (it) => {
           const summary = Array.isArray(it.summary) ? it.summary : []
           while (summary.length <= summaryIndex) {
             summary.push('')
           }
           it.summary = summary
         })
-        if (item !== null) {
-          this.emitItem(run, item)
+        if (mutated !== null) {
+          this.emitItem(run, mutated.item, mutated.messageId)
         }
         return
       }
@@ -843,7 +927,7 @@ export class CodexService {
           return
         }
         const summaryIndex = CodexService.indexParam(params, 'summaryIndex')
-        const item = this.mutateReasoning(run, itemId, (it) => {
+        const mutated = this.mutateReasoning(run, this.ensureItemKey(run, 'reasoning', itemId), (it) => {
           const summary = Array.isArray(it.summary) ? it.summary : []
           while (summary.length <= summaryIndex) {
             summary.push('')
@@ -851,8 +935,8 @@ export class CodexService {
           summary[summaryIndex] = (summary[summaryIndex] ?? '') + delta
           it.summary = summary
         })
-        if (item !== null) {
-          this.emitItem(run, item)
+        if (mutated !== null) {
+          this.emitItem(run, mutated.item, mutated.messageId)
         }
         return
       }
@@ -862,7 +946,7 @@ export class CodexService {
           return
         }
         const contentIndex = CodexService.indexParam(params, 'contentIndex')
-        const item = this.mutateReasoning(run, itemId, (it) => {
+        const mutated = this.mutateReasoning(run, this.ensureItemKey(run, 'reasoning', itemId), (it) => {
           const summary = Array.isArray(it.summary) ? it.summary : []
           if (summary.some((s) => typeof s === 'string' && s.trim() !== '')) {
             return
@@ -874,8 +958,8 @@ export class CodexService {
           content[contentIndex] = (content[contentIndex] ?? '') + delta
           it.content = content
         })
-        if (item !== null) {
-          this.emitItem(run, item)
+        if (mutated !== null) {
+          this.emitItem(run, mutated.item, mutated.messageId)
         }
         return
       }
@@ -885,7 +969,7 @@ export class CodexService {
           return
         }
         const type = method === 'item/commandExecution/outputDelta' ? 'commandExecution' : 'fileChange'
-        const item = this.mutateItem(
+        const mutated = this.mutateItem(
           run,
           itemId,
           { id: itemId, type, status: 'inProgress', output: '' },
@@ -893,8 +977,8 @@ export class CodexService {
             it.output = (it.output ?? '') + delta
           }
         )
-        if (item !== null) {
-          this.emitItem(run, item)
+        if (mutated !== null) {
+          this.emitItem(run, mutated.item, mutated.messageId)
         }
         return
       }
@@ -903,7 +987,7 @@ export class CodexService {
         if (run === undefined || itemId === '' || message === '') {
           return
         }
-        const item = this.mutateItem(
+        const mutated = this.mutateItem(
           run,
           itemId,
           { id: itemId, type: 'mcpToolCall', tool: '', status: 'inProgress', output: '' },
@@ -912,8 +996,8 @@ export class CodexService {
             it.output = prev === '' ? message : prev + '\n' + message
           }
         )
-        if (item !== null) {
-          this.emitItem(run, item)
+        if (mutated !== null) {
+          this.emitItem(run, mutated.item, mutated.messageId)
         }
         return
       }
@@ -921,7 +1005,7 @@ export class CodexService {
         if (run === undefined || itemId === '' || delta === '') {
           return
         }
-        const item = this.mutateItem(
+        const mutated = this.mutateItem(
           run,
           itemId,
           { id: itemId, type: 'plan', text: '', status: 'inProgress' },
@@ -929,8 +1013,8 @@ export class CodexService {
             it.text = (it.text ?? '') + delta
           }
         )
-        if (item !== null) {
-          this.emitItem(run, item)
+        if (mutated !== null) {
+          this.emitItem(run, mutated.item, mutated.messageId)
         }
         return
       }
@@ -1023,6 +1107,28 @@ export class CodexService {
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
   }
 
+  private convMessages(run: RunState): Message[] {
+    const conv = this.host.findConversation(run.convId)
+    if (conv === undefined) {
+      return []
+    }
+    const out: Message[] = []
+    for (const id of run.messageIds) {
+      const msg = conv.messages.find((m) => m.id === id)
+      if (msg !== undefined) {
+        out.push(msg)
+      }
+    }
+    if (out.length === 0) {
+      const fallback = conv.messages.find((m) => m.id === run.messageId)
+      if (fallback !== undefined) {
+        out.push(fallback)
+      }
+    }
+    return out
+  }
+
+  /** 当前承接输出的 assistant 消息（插话后切到插话之后新开的 assistant 消息） */
   private runMessage(run: RunState): Message | undefined {
     const conv = this.host.findConversation(run.convId)
     if (conv === undefined) {
@@ -1040,39 +1146,113 @@ export class CodexService {
     }
   }
 
-  private emitItem(run: RunState, item: CodexItemDto): void {
-    this.host.emit({ type: 'codex:item', conversationId: run.convId, messageId: run.messageId, item })
+  private emitItem(run: RunState, item: CodexItemDto, messageId: string = run.messageId): void {
+    this.host.emit({ type: 'codex:item', conversationId: run.convId, messageId, item })
   }
 
-  /** 取出或创建条目并原地修改；返回修改后的条目（用于发 codex:item 事件） */
+  /** 在本轮的所有 assistant 消息里找条目（插话分出来的旧消息里的条目也要能继续收到增量/完成事件） */
+  private findItem(run: RunState, itemId: string): { msg: Message; items: CodexItemDto[]; index: number } | null {
+    const msgs = this.convMessages(run)
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const msg = msgs[i]
+      const items = CodexService.readItems(msg)
+      const index = items.findIndex((it) => it.id === itemId)
+      if (index >= 0) {
+        return { msg, items, index }
+      }
+    }
+    return null
+  }
+
+  private static protoKey(type: string, protoId: string): string {
+    return type + ':' + protoId
+  }
+
+  private allocateItemKey(run: RunState, protoId: string): string {
+    run.itemKeySeq++
+    return protoId + '#' + String(run.itemKeySeq)
+  }
+
+  /** 增量/完成事件对应的条目 key：item/started 已分配过就复用；否则现在分配一个 */
+  private ensureItemKey(run: RunState, type: string, protoId: string): string {
+    const pk = CodexService.protoKey(type, protoId)
+    const existing = run.itemKeyByProto.get(pk)
+    if (existing !== undefined) {
+      return existing
+    }
+    const key = this.allocateItemKey(run, protoId)
+    run.itemKeyByProto.set(pk, key)
+    return key
+  }
+
+  /**
+   * item/started 时分配条目 key：模型/网关可能在同一轮里重复使用同一个 item id（如 rs_1 / msg_1），
+   * 每次 item/started 都当作新条目分配新 key（不能按「上一条还没 completed 就复用」判断——
+   * Codex 对带 summary 的 reasoning 条目不会发 item/completed）。
+   */
+  private claimItemKey(run: RunState, type: string, protoId: string): string {
+    const key = this.allocateItemKey(run, protoId)
+    run.itemKeyByProto.set(CodexService.protoKey(type, protoId), key)
+    return key
+  }
+
+  /**
+   * 新条目开始时，把此前还处于 inProgress 的 reasoning 条目收尾为 completed。
+   * Codex 0.180 对 summary 形态的 reasoning 不发 item/completed，只能靠「下一个条目开始 / 回合结束」来收尾。
+   */
+  private finalizeOpenReasoning(run: RunState, keepItemId: string): void {
+    for (const msg of this.convMessages(run)) {
+      const items = CodexService.readItems(msg)
+      let changed = false
+      for (const it of items) {
+        if (it.type === 'reasoning' && it.status === 'inProgress' && it.id !== keepItemId) {
+          it.status = 'completed'
+          changed = true
+          this.emitItem(run, it, msg.id)
+        }
+      }
+      if (changed) {
+        msg.codexItemsJson = JSON.stringify(items)
+      }
+    }
+  }
+
+  /** 取出或创建条目并原地修改；返回条目及其所属消息（用于发 codex:item 事件、更新 message.content） */
   private mutateItem(
     run: RunState,
     itemId: string,
     create: CodexItemDto | null,
     mutator: (item: CodexItemDto) => void
-  ): CodexItemDto | null {
+  ): { item: CodexItemDto; messageId: string } | null {
+    const found = this.findItem(run, itemId)
+    if (found !== null) {
+      const item = found.items[found.index]
+      mutator(item)
+      found.msg.codexItemsJson = JSON.stringify(found.items)
+      CodexService.syncReasoning(found.msg, found.items)
+      return { item, messageId: found.msg.id }
+    }
+    if (create === null) {
+      return null
+    }
     const msg = this.runMessage(run)
     if (msg === undefined) {
       return null
     }
     const items = CodexService.readItems(msg)
-    let index = items.findIndex((it) => it.id === itemId)
-    if (index < 0) {
-      if (create === null) {
-        return null
-      }
-      items.push(create)
-      index = items.length - 1
-    }
-    const item = items[index]
-    mutator(item)
+    items.push(create)
+    mutator(create)
     msg.codexItemsJson = JSON.stringify(items)
     CodexService.syncReasoning(msg, items)
-    return item
+    return { item: create, messageId: msg.id }
   }
 
   /** reasoning 条目的公共包装：类型/状态统一，改完同步 msg.reasoning（兼容旧字段与旧消息回退） */
-  private mutateReasoning(run: RunState, itemId: string, mutator: (item: CodexItemDto) => void): CodexItemDto | null {
+  private mutateReasoning(
+    run: RunState,
+    itemId: string,
+    mutator: (item: CodexItemDto) => void
+  ): { item: CodexItemDto; messageId: string } | null {
     return this.mutateItem(
       run,
       itemId,
@@ -1152,24 +1332,25 @@ export class CodexService {
     plan.text = text
     plan.status = inProgress ? 'inProgress' : 'completed'
     msg.codexItemsJson = JSON.stringify(items)
-    this.emitItem(run, plan)
+    this.emitItem(run, plan, msg.id)
   }
 
-  private handleItem(run: RunState, raw: Record<string, unknown>, completed: boolean): void {
+  private handleItem(run: RunState, raw: Record<string, unknown>, completed: boolean, internalKey?: string): void {
     const incoming = CodexService.convertItem(raw, completed)
     if (incoming === null) {
       return
     }
-    const msg = this.runMessage(run)
-    if (msg === undefined) {
-      return
+    if (internalKey !== undefined && internalKey !== '') {
+      incoming.id = internalKey
     }
-    const items = CodexService.readItems(msg)
-    let index = items.findIndex((it) => it.id === incoming.id)
-    if (index < 0) {
-      items.push(incoming)
-      index = items.length - 1
-    } else {
+    const found = this.findItem(run, incoming.id)
+    let msg: Message
+    let items: CodexItemDto[]
+    let index: number
+    if (found !== null) {
+      msg = found.msg
+      items = found.items
+      index = found.index
       const prev = items[index]
       const merged: CodexItemDto = { ...prev }
       for (const key of Object.keys(incoming) as Array<keyof CodexItemDto>) {
@@ -1195,18 +1376,27 @@ export class CodexService {
         merged.output = prev.output
       }
       items[index] = merged
+    } else {
+      const current = this.runMessage(run)
+      if (current === undefined) {
+        return
+      }
+      msg = current
+      items = CodexService.readItems(current)
+      items.push(incoming)
+      index = items.length - 1
     }
     msg.codexItemsJson = JSON.stringify(items)
     const stored = items[index]
     CodexService.syncReasoning(msg, items)
-    this.emitItem(run, stored)
+    this.emitItem(run, stored, msg.id)
     if (stored.type === 'agentMessage' && completed) {
       msg.content = stored.text ?? ''
       msg.displayContent = msg.content
       this.host.emit({
         type: 'message:patched',
         conversationId: run.convId,
-        messageId: run.messageId,
+        messageId: msg.id,
         patch: { content: msg.content, displayContent: msg.content }
       })
     }
@@ -1221,7 +1411,7 @@ export class CodexService {
     const item: CodexItemDto = { id: 'error-' + generateMessageId(), type: 'error', text: message, status: 'failed' }
     items.push(item)
     msg.codexItemsJson = JSON.stringify(items)
-    this.emitItem(run, item)
+    this.emitItem(run, item, msg.id)
   }
 
   private static convertItem(raw: Record<string, unknown>, completed: boolean): CodexItemDto | null {
@@ -1313,21 +1503,24 @@ export class CodexService {
       this.runByThread.delete(run.threadId)
     }
     const conv = this.host.findConversation(run.convId)
+    if (conv !== undefined && status === 'ok') {
+      // summary 形态的 reasoning 没有 item/completed：回合正常结束时统一收尾
+      this.finalizeOpenReasoning(run, '')
+    }
     if (conv !== undefined && status !== 'ok') {
       if (status === 'error' && errorText.trim() !== '') {
         this.appendErrorItem(run, errorText.trim())
       }
-      const msg = conv.messages.find((m) => m.id === run.messageId)
-      if (msg !== undefined) {
-        // 轮次异常结束/被中止时，仍在 inProgress 的条目不会再有完成事件：收尾成对应终态，
-        // 避免界面在回合结束后仍显示「正在运行 / 正在调用」。
+      // 轮次异常结束/被中止时，仍在 inProgress 的条目不会再有完成事件：收尾成对应终态
+      //（插话拆出的多条 assistant 消息都要收尾），避免界面在回合结束后仍显示「正在运行 / 正在调用」。
+      for (const msg of this.convMessages(run)) {
         const items = CodexService.readItems(msg)
         let changed = false
         for (const it of items) {
           if (it.status === 'inProgress') {
             it.status = status === 'aborted' ? 'declined' : 'failed'
             changed = true
-            this.emitItem(run, it)
+            this.emitItem(run, it, msg.id)
           }
         }
         if (changed) {
