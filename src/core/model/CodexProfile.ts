@@ -47,7 +47,7 @@ export const CODEX_APPROVAL_MODES: Array<{
   { id: 'on-request', label: '按需审批', hint: '需要越权或执行命令时向用户请求批准（推荐）', policy: 'on-request', reviewer: 'user' },
   { id: 'auto-review', label: '帮我批准', hint: '需要审批时由 Codex 自动审查风险后代为批准或拒绝，仅对高风险操作再询问', policy: 'on-request', reviewer: 'auto_review' },
   { id: 'untrusted', label: '严格审批', hint: '只自动放行可信命令，其余一律询问', policy: 'untrusted', reviewer: 'user' },
-  { id: 'never', label: '从不审批', hint: '不向用户发起审批（仍受沙箱限制）', policy: 'never', reviewer: 'user' }
+  { id: 'never', label: '从不审批', hint: '不向用户发起审批；配合「工作区可写」时命令直接在本机以完全权限执行', policy: 'never', reviewer: 'user' }
 ];
 
 /** 当前设置对应的审批模式 id（界面下拉/菜单用） */
@@ -261,7 +261,41 @@ export function codexModelReasoningLevels(profile: CodexProfileDto, model: strin
   return CODEX_DEFAULT_REASONING_LEVELS.slice();
 }
 
-/** 交互模式档位的「界面档位 → Codex 推理强度」映射（off → none） */
+/**
+ * 实际生效的沙箱模式（供 thread/start、turn/start 下发）：
+ * 「从不审批」不会向用户发起审批，若仍按 workspace-write 沙箱执行，模型被沙箱拦住时既无法越权申请审批、
+ * 也跑不了本机工具；因此「从不审批 + 工作区可写」按完全权限执行（对齐 Codex 的 Full access = never + danger-full-access）。
+ * 显式选择「只读」时保持只读。
+ */
+export function codexEffectiveSandboxMode(settings: CodexSettingsDto): string {
+  if (settings.approvalPolicy === 'never' && settings.sandboxMode === 'workspace-write') {
+    return 'danger-full-access';
+  }
+  return settings.sandboxMode;
+}
+
+/**
+ * 每轮 turn/start 下发的 SandboxPolicy（显式下发，避免上一轮的 sandboxPolicy 覆盖残留到下一轮）。
+ * workspace-write 允许网络访问（与 8.0 终端行为一致：pip/下载/接口调用不被拦）。
+ */
+export function codexSandboxPolicy(settings: CodexSettingsDto, cwd: string): Record<string, unknown> {
+  const mode = codexEffectiveSandboxMode(settings);
+  if (mode === 'read-only') {
+    return { type: 'readOnly', networkAccess: false };
+  }
+  if (mode === 'danger-full-access') {
+    return { type: 'dangerFullAccess' };
+  }
+  return {
+    type: 'workspaceWrite',
+    writableRoots: cwd !== '' ? [cwd] : [],
+    networkAccess: true,
+    excludeTmpdirEnvVar: false,
+    excludeSlashTmp: false
+  };
+}
+
+/** 交互模式档位与 Codex 推理强度的映射（off → none） */
 export function codexEffortForInteractive(effort: string): string {
   const found = CODEX_INTERACTIVE_EFFORTS.find((e) => e.id === effort);
   return found !== undefined ? found.codex : 'low';
@@ -287,6 +321,11 @@ function tomlString(value: string): string {
 export interface CodexConfigBuildOptions {
   /** 本地 MCP 工具桥（Office Studio / run_python）地址；为空则不写 mcp_servers */
   mcpUrl?: string;
+  /**
+   * Windows 沙箱实现（elevated / unelevated / mxc）。不写时 Codex 0.180 在 Windows 上默认关闭沙箱，
+   * workspace-write 会被静默降级成 read-only 并拒绝所有命令（blocked by policy）。仅 Windows 传入。
+   */
+  windowsSandbox?: string;
 }
 
 /**
@@ -321,6 +360,15 @@ export function buildCodexConfigToml(
   lines.push('plugins = false');
   lines.push('recommended_plugins = false');
   lines.push('');
+  // 工作区可写沙箱：允许联网（终端里的 pip/下载/接口调用与 8.0 行为一致）
+  lines.push('[sandbox_workspace_write]');
+  lines.push('network_access = true');
+  lines.push('');
+  if (options.windowsSandbox !== undefined && options.windowsSandbox !== '') {
+    lines.push('[windows]');
+    lines.push('sandbox = ' + tomlString(options.windowsSandbox));
+    lines.push('');
+  }
   lines.push('[model_providers.guncat]');
   lines.push('name = ' + tomlString(profile?.name ?? 'Guncat'));
   lines.push('base_url = ' + tomlString(profile?.baseUrl ?? 'https://api.openai.com/v1'));
@@ -393,11 +441,23 @@ export function buildCodexModelCatalog(settings: CodexSettingsDto): string {
   return JSON.stringify({ models }, null, 2) + '\n';
 }
 
-/** 生成 <CODEX_HOME>/AGENTS.md（全局个性化指令；空内容不写文件） */
+/**
+ * 生成 <CODEX_HOME>/AGENTS.md：内置引擎约定（终端优先、run_python 仅限 Office Studio）+ 全局个性化指令。
+ * 内置约定始终写入（不随个人指令为空而删除）。
+ */
 export function buildCodexAgentsMd(settings: CodexSettingsDto): string {
   const text = settings.personalInstructions.trim();
-  if (text === '') {
-    return '';
+  const lines: string[] = [];
+  lines.push('# Guncat Work 引擎约定');
+  lines.push('');
+  lines.push('## 执行方式：终端优先');
+  lines.push('- 日常任务一律使用 Codex 自带的终端（exec_command / shell）：读写文件、运行脚本与命令、数据处理、音视频处理、格式转换等都用终端完成。你的工作目录就是本会话工作区；环境变量 PYTHONPATH 已包含随包 `guncat_office`，在终端里运行 `python 脚本.py` 可直接 `import guncat_office`。');
+  lines.push('- `guncat.run_python` 是旧自研引擎遗留下来的 MCP 工具，**仅用于 Office Studio 技能（docx / ppt / xlsx，通过 `import guncat_office` 生成/修改 Office 文档）**。除 Office 文档生成/修改外，不要调用 run_python——不要用它读文件、跑通用脚本、做数据分析或生成图片/视频。');
+  lines.push('- 如果确需调用 `guncat.run_python`：它位于命名空间 `mcp__guncat` 下，工具名是 `run_python`，调用时必须带命名空间；若返回 `unsupported call: run_python`，不要重试，直接改用终端执行同一段 Python 脚本（PYTHONPATH 已配置好）。');
+  lines.push('- 不要为了确认 MCP 工具是否存在而反复调用 list_mcp_resources / list_mcp_resource_templates；终端里能做的事直接用终端做。');
+  let out = lines.join('\n') + '\n';
+  if (text !== '') {
+    out += '\n# Guncat Work 个性化指令（全局）\n\n' + text + '\n';
   }
-  return '# Guncat Work 个性化指令（全局）\n\n' + text + '\n';
+  return out;
 }

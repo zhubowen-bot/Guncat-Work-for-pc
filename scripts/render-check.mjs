@@ -95,6 +95,18 @@ check('时间线：文件改动行（已编辑 + 路径 + 增删数）', workThr
 check('时间线：MCP 工具调用行（已调用 guncat · run_python）', workThread.includes('已调用 guncat · run_python'))
 check('时间线：联网搜索行（已搜索）', workThread.includes('已搜索') && workThread.includes('2024 Q3 行业报告'))
 check('时间线不再使用带边框卡片与图标灰底方框（cx-item__icon / cx-item 已移除）', !workThread.includes('cx-item__icon') && !workThread.includes('cx-item '))
+check('中途回复按时间线保留（不只剩最终回复）', workThread.includes('我先看下工作区里的数据文件。'))
+check(
+  '思考分段：两段思考各自渲染折叠块（summary 与原始 reasoning 文本都显示）',
+  (workThread.match(/思考过程/g) || []).length === 2 && workThread.includes('数据已核对，给出最终结论。')
+)
+check(
+  '时间顺序：中途回复 → 工具时间线 → 第二段思考 → 最终答复',
+  workThread.indexOf('我先看下工作区里的数据文件。') < workThread.indexOf('cx-timeline') &&
+    workThread.indexOf('cx-timeline') < workThread.indexOf('数据已核对，给出最终结论。') &&
+    workThread.indexOf('数据已核对，给出最终结论。') < workThread.indexOf('分析完成：本季营收')
+)
+check('最终答复只渲染一次（不会被中途回复覆盖或重复）', (workThread.match(/分析完成：本季营收/g) || []).length === 1)
 
 const interactiveThread = mod.renderThread('interactive')
 check('交互模式：guncat-ui 界面在对话流内渲染', interactiveThread.includes('class="gui"') && interactiveThread.includes('季度销售复盘'))
@@ -312,6 +324,39 @@ check(
     )
 )
 check('config.toml：模型目录指向 guncat-model-catalog.json', toml.includes('model_catalog_json = "guncat-model-catalog.json"'))
+check(
+  'config.toml：工作区可写沙箱允许联网',
+  toml.includes('[sandbox_workspace_write]') && toml.includes('network_access = true')
+)
+const winToml = mod.buildCodexConfigToml(withProfile, { windowsSandbox: 'mxc' })
+check(
+  'config.toml：Windows 沙箱实现写入 [windows] sandbox（避免 workspace-write 被降级只读拦截全部命令）',
+  winToml.includes('[windows]') && winToml.includes('sandbox = "mxc"') && !toml.includes('[windows]')
+)
+check(
+  '审批/沙箱映射：从不审批 + 工作区可写 → 完全权限；只读保持只读；按需审批保持工作区可写',
+  mod.codexEffectiveSandboxMode({ ...withProfile, approvalPolicy: 'never', sandboxMode: 'workspace-write' }) === 'danger-full-access' &&
+    mod.codexEffectiveSandboxMode({ ...withProfile, approvalPolicy: 'never', sandboxMode: 'read-only' }) === 'read-only' &&
+    mod.codexEffectiveSandboxMode({ ...withProfile, approvalPolicy: 'on-request', sandboxMode: 'workspace-write' }) === 'workspace-write'
+)
+const dfaPolicy = mod.codexSandboxPolicy({ ...withProfile, approvalPolicy: 'never', sandboxMode: 'workspace-write' }, 'C:/ws')
+const wsPolicy = mod.codexSandboxPolicy({ ...withProfile, approvalPolicy: 'on-request', sandboxMode: 'workspace-write' }, 'C:/ws')
+const roPolicy = mod.codexSandboxPolicy({ ...withProfile, approvalPolicy: 'on-request', sandboxMode: 'read-only' }, 'C:/ws')
+check(
+  '每轮沙箱策略：完全权限 / 工作区可写（工作区根 + 联网）/ 只读',
+  dfaPolicy.type === 'dangerFullAccess' &&
+    wsPolicy.type === 'workspaceWrite' &&
+    Array.isArray(wsPolicy.writableRoots) &&
+    wsPolicy.writableRoots[0] === 'C:/ws' &&
+    wsPolicy.networkAccess === true &&
+    roPolicy.type === 'readOnly'
+)
+check(
+  'AGENTS.md：内置终端优先 + run_python 仅限 Office Studio（个性化指令为空也写入）',
+  mod.buildCodexAgentsMd(mod.normalizeCodexSettings({ ...withProfile, personalInstructions: '' })).includes('执行方式：终端优先') &&
+    mod.buildCodexAgentsMd(withProfile).includes('仅用于 Office Studio') &&
+    mod.buildCodexAgentsMd(withProfile).includes('unsupported call')
+)
 check('config.toml：不带 ChatGPT 账号登录相关字段', !toml.includes('chatgpt') && !toml.includes('login'))
 const auth = JSON.parse(mod.buildCodexAuthJson(withProfile))
 check('auth.json：OPENAI_API_KEY 写入当前方案 Key', auth.OPENAI_API_KEY === 'sk-x')
@@ -332,6 +377,10 @@ check('能力调度九档齐全', mod.InteractiveTiers.ALL.length === 9)
 const litePrompt = mod.CodexInteractivePrompt.assemble('lite')
 check('轻简档提示词非空且含界面语言契约', litePrompt.length > 20000 && litePrompt.includes('guncat-ui'))
 check('提示词含引擎适配说明（旧工具名 → Codex 对应）', litePrompt.includes('引擎适配说明（Codex CLI）') && litePrompt.includes('guncat.run_python') && litePrompt.includes('web_search') && litePrompt.includes('apply_patch'))
+check(
+  '提示词强调终端优先、run_python 仅用于 Office Studio',
+  litePrompt.includes('Office Studio 专用通道') && litePrompt.includes('这是默认执行方式') && litePrompt.includes('unsupported call')
+)
 check('提示词含真实数据纪律与职责', litePrompt.includes('# 真实数据纪律') && litePrompt.includes('交互模式职责'))
 mod.InteractiveTierPrompts.set('expert', '# 专家档主体\n专业方法论内容。')
 const expertPrompt = mod.CodexInteractivePrompt.assemble('expert')

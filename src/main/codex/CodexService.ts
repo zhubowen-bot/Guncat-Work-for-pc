@@ -13,9 +13,11 @@ import { AigcMark } from '@core/common/AigcMark'
 import { generateMessageId } from '@core/common/Utils'
 import {
   activeCodexProfile,
+  codexEffectiveSandboxMode,
   codexEffortForInteractive,
   codexEffortForWork,
-  codexModelReasoningLevels
+  codexModelReasoningLevels,
+  codexSandboxPolicy
 } from '@core/model/CodexProfile'
 import { CodexInteractivePrompt } from '@core/codex/CodexInteractivePrompt'
 import { Conversation } from '@core/model/Conversation'
@@ -61,8 +63,6 @@ interface RunState {
   turnId: string
   startedAt: number
   retryNoted: boolean
-  /** 本轮是否收到过 reasoning summary（收到后忽略原始 textDelta，避免重复/乱码） */
-  sawReasoningSummary: boolean
 }
 
 interface PendingApproval {
@@ -246,6 +246,9 @@ export class CodexService {
       this.status = { ...this.status, ready: true, state: 'ready', error: '' }
       this.emitStatus()
       bootLog('[codex] app-server 已就绪，版本 ' + (this.status.version || '未知'))
+      if (process.platform === 'win32') {
+        void this.logWindowsSandboxReadiness(server)
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       this.status = { ...this.status, ready: false, state: 'error', error: message }
@@ -254,6 +257,27 @@ export class CodexService {
         this.server = null
       }
       throw error
+    }
+  }
+
+  /** 读取 Windows 沙箱就绪状态（仅记录日志：未就绪时 workspace-write 会被 Codex 降级，便于排查） */
+  private async logWindowsSandboxReadiness(server: CodexAppServer): Promise<void> {
+    try {
+      const result = await server.request<{ status?: string }>('windowsSandbox/readiness', {}, 5000)
+      const status = typeof result?.status === 'string' ? result.status : 'unknown'
+      if (status === 'ready') {
+        bootLog('[codex] Windows 沙箱就绪（' + this.configStore.getWindowsSandboxImpl() + '）')
+      } else {
+        bootLog(
+          '[codex] Windows 沙箱未就绪：' +
+            status +
+            '（' +
+            this.configStore.getWindowsSandboxImpl() +
+            '）；workspace-write 可能被降级，可在设置里改用「完全权限」或审批选「从不审批」'
+        )
+      }
+    } catch (error) {
+      bootLog('[codex] 读取 Windows 沙箱状态失败: ' + String(error))
     }
   }
 
@@ -420,8 +444,7 @@ export class CodexService {
       threadId,
       turnId: '',
       startedAt: now,
-      retryNoted: false,
-      sawReasoningSummary: false
+      retryNoted: false
     }
     this.runs.set(conversationId, run)
     this.runByThread.set(threadId, run)
@@ -460,6 +483,7 @@ export class CodexService {
       }
     }
     try {
+      const cwd = this.host.workspaceRoot(conversationId)
       const response = await server.request<{ turn?: { id?: string } }>('turn/start', {
         threadId,
         input,
@@ -470,8 +494,11 @@ export class CodexService {
           settings.approvalPolicy === 'on-request' && settings.approvalReviewer === 'auto_review'
             ? 'auto_review'
             : 'user',
+        // 每轮显式下发沙箱策略（turn 级 sandboxPolicy 会持续生效到后续轮次，不能靠省略来回落）：
+        // 「从不审批 + 工作区可写」按完全权限执行，其余按设置里的沙箱模式。
+        sandboxPolicy: codexSandboxPolicy(settings, cwd),
         // 请求推理摘要（auto）：支持 reasoning summary 的服务商会把「思考过程」摘要流式发回来，
-        // 不支持的服务商会自动忽略；不请求的话很多模型完全不发思考内容。
+        // 不支持的服务商自动忽略；部分服务商（如 DeepSeek）直接回原始 reasoning 文本，由 textDelta 兜底。
         summary: 'auto'
       })
       const turnId = response?.turn?.id ?? ''
@@ -549,7 +576,7 @@ export class CodexService {
             cwd,
             approvalPolicy: settings.approvalPolicy,
             approvalsReviewer,
-            sandbox: settings.sandboxMode,
+            sandbox: codexEffectiveSandboxMode(settings),
             config: baseConfig,
             ...(developerInstructions !== null ? { developerInstructions } : {})
           })
@@ -568,7 +595,7 @@ export class CodexService {
           cwd,
           approvalPolicy: settings.approvalPolicy,
           approvalsReviewer,
-          sandbox: settings.sandboxMode,
+          sandbox: codexEffectiveSandboxMode(settings),
           config: baseConfig,
           ...(developerInstructions !== null ? { developerInstructions } : {})
         })
@@ -589,7 +616,7 @@ export class CodexService {
       cwd,
       approvalPolicy: settings.approvalPolicy,
       approvalsReviewer,
-      sandbox: settings.sandboxMode,
+      sandbox: codexEffectiveSandboxMode(settings),
       config: baseConfig,
       serviceName: 'guncat-work',
       ...(developerInstructions !== null ? { developerInstructions } : {})
@@ -756,6 +783,8 @@ export class CodexService {
   private onNotification(method: string, params: Record<string, unknown>): void {
     const threadId = typeof params['threadId'] === 'string' ? (params['threadId'] as string) : ''
     const run = threadId !== '' ? this.runByThread.get(threadId) : undefined
+    const itemId = typeof params['itemId'] === 'string' ? (params['itemId'] as string) : ''
+    const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
     switch (method) {
       case 'item/started':
       case 'item/completed': {
@@ -767,74 +796,149 @@ export class CodexService {
         return
       }
       case 'item/agentMessage/delta': {
-        if (run === undefined) {
+        // 按 itemId 增量更新对应的 agentMessage 条目：中途回复与最终回复各自独立保留，不再互相覆盖
+        if (run === undefined || itemId === '' || delta === '') {
           return
         }
-        const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
-        if (delta === '') {
+        const item = this.mutateItem(
+          run,
+          itemId,
+          { id: itemId, type: 'agentMessage', text: '', status: 'inProgress' },
+          (it) => {
+            it.text = (it.text ?? '') + delta
+            it.status = 'inProgress'
+          }
+        )
+        if (item === null) {
           return
         }
-        this.patchAssistant(run, (msg) => {
-          msg.content += delta
+        // 最新一条 agentMessage 同步到 message.content（复制/预览/统计口径）；中途回复留在 items 里
+        const msg = this.runMessage(run)
+        if (msg !== undefined) {
+          msg.content = item.text ?? ''
           msg.displayContent = msg.content
-        }, { content: undefined })
+        }
+        this.emitItem(run, item)
         return
       }
       case 'item/reasoning/summaryPartAdded': {
-        if (run === undefined) {
+        if (run === undefined || itemId === '') {
           return
         }
-        run.sawReasoningSummary = true
-        this.patchAssistant(run, (msg) => {
-          if (msg.reasoning !== '' && !msg.reasoning.endsWith('\n')) {
-            msg.reasoning += '\n'
+        const summaryIndex = CodexService.indexParam(params, 'summaryIndex')
+        const item = this.mutateReasoning(run, itemId, (it) => {
+          const summary = Array.isArray(it.summary) ? it.summary : []
+          while (summary.length <= summaryIndex) {
+            summary.push('')
           }
-        }, { reasoning: undefined })
+          it.summary = summary
+        })
+        if (item !== null) {
+          this.emitItem(run, item)
+        }
         return
       }
       case 'item/reasoning/summaryTextDelta': {
-        if (run === undefined) {
+        if (run === undefined || itemId === '' || delta === '') {
           return
         }
-        const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
-        if (delta === '') {
-          return
+        const summaryIndex = CodexService.indexParam(params, 'summaryIndex')
+        const item = this.mutateReasoning(run, itemId, (it) => {
+          const summary = Array.isArray(it.summary) ? it.summary : []
+          while (summary.length <= summaryIndex) {
+            summary.push('')
+          }
+          summary[summaryIndex] = (summary[summaryIndex] ?? '') + delta
+          it.summary = summary
+        })
+        if (item !== null) {
+          this.emitItem(run, item)
         }
-        run.sawReasoningSummary = true
-        this.patchAssistant(run, (msg) => {
-          msg.reasoning += delta
-        }, { reasoning: undefined })
         return
       }
       case 'item/reasoning/textDelta': {
-        // 部分服务商直接回原始 reasoning 文本（没有 summary）：摘要为空时拿来兜底
-        if (run === undefined || run.sawReasoningSummary) {
+        // 没有 summary 的服务商（如 DeepSeek）直接回原始 reasoning 文本：存到 content；已有摘要时忽略避免重复
+        if (run === undefined || itemId === '' || delta === '') {
           return
         }
-        const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
-        if (delta === '') {
-          return
+        const contentIndex = CodexService.indexParam(params, 'contentIndex')
+        const item = this.mutateReasoning(run, itemId, (it) => {
+          const summary = Array.isArray(it.summary) ? it.summary : []
+          if (summary.some((s) => typeof s === 'string' && s.trim() !== '')) {
+            return
+          }
+          const content = Array.isArray(it.content) ? it.content : []
+          while (content.length <= contentIndex) {
+            content.push('')
+          }
+          content[contentIndex] = (content[contentIndex] ?? '') + delta
+          it.content = content
+        })
+        if (item !== null) {
+          this.emitItem(run, item)
         }
-        this.patchAssistant(run, (msg) => {
-          msg.reasoning += delta
-        }, { reasoning: undefined })
         return
       }
-      case 'item/commandExecution/outputDelta': {
+      case 'item/commandExecution/outputDelta':
+      case 'item/fileChange/outputDelta': {
+        if (run === undefined || itemId === '' || delta === '') {
+          return
+        }
+        const type = method === 'item/commandExecution/outputDelta' ? 'commandExecution' : 'fileChange'
+        const item = this.mutateItem(
+          run,
+          itemId,
+          { id: itemId, type, status: 'inProgress', output: '' },
+          (it) => {
+            it.output = (it.output ?? '') + delta
+          }
+        )
+        if (item !== null) {
+          this.emitItem(run, item)
+        }
+        return
+      }
+      case 'item/mcpToolCall/progress': {
+        const message = typeof params['message'] === 'string' ? (params['message'] as string) : ''
+        if (run === undefined || itemId === '' || message === '') {
+          return
+        }
+        const item = this.mutateItem(
+          run,
+          itemId,
+          { id: itemId, type: 'mcpToolCall', tool: '', status: 'inProgress', output: '' },
+          (it) => {
+            const prev = it.output ?? ''
+            it.output = prev === '' ? message : prev + '\n' + message
+          }
+        )
+        if (item !== null) {
+          this.emitItem(run, item)
+        }
+        return
+      }
+      case 'item/plan/delta': {
+        if (run === undefined || itemId === '' || delta === '') {
+          return
+        }
+        const item = this.mutateItem(
+          run,
+          itemId,
+          { id: itemId, type: 'plan', text: '', status: 'inProgress' },
+          (it) => {
+            it.text = (it.text ?? '') + delta
+          }
+        )
+        if (item !== null) {
+          this.emitItem(run, item)
+        }
+        return
+      }
+      case 'turn/plan/updated': {
         if (run === undefined) {
           return
         }
-        const itemId = typeof params['itemId'] === 'string' ? (params['itemId'] as string) : ''
-        const delta = typeof params['delta'] === 'string' ? (params['delta'] as string) : ''
-        if (itemId === '' || delta === '') {
-          return
-        }
-        const item = this.updateItem(run, itemId, (it) => {
-          it.output = (it.output ?? '') + delta
-        })
-        if (item !== null) {
-          this.host.emit({ type: 'codex:item', conversationId: run.convId, messageId: run.messageId, item })
-        }
+        this.applyTurnPlan(run, params)
         return
       }
       case 'turn/started': {
@@ -913,41 +1017,211 @@ export class CodexService {
     }
   }
 
-  private handleItem(run: RunState, raw: Record<string, unknown>, completed: boolean): void {
-    const item = CodexService.convertItem(raw, completed)
-    if (item === null) {
+  private static indexParam(params: Record<string, unknown>, key: string): number {
+    const raw = params[key]
+    const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : 0
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+  }
+
+  private runMessage(run: RunState): Message | undefined {
+    const conv = this.host.findConversation(run.convId)
+    if (conv === undefined) {
+      return undefined
+    }
+    return conv.messages.find((m) => m.id === run.messageId)
+  }
+
+  private static readItems(msg: Message): CodexItemDto[] {
+    try {
+      const parsed = JSON.parse(msg.codexItemsJson === '' ? '[]' : msg.codexItemsJson)
+      return Array.isArray(parsed) ? (parsed as CodexItemDto[]) : []
+    } catch {
+      return []
+    }
+  }
+
+  private emitItem(run: RunState, item: CodexItemDto): void {
+    this.host.emit({ type: 'codex:item', conversationId: run.convId, messageId: run.messageId, item })
+  }
+
+  /** 取出或创建条目并原地修改；返回修改后的条目（用于发 codex:item 事件） */
+  private mutateItem(
+    run: RunState,
+    itemId: string,
+    create: CodexItemDto | null,
+    mutator: (item: CodexItemDto) => void
+  ): CodexItemDto | null {
+    const msg = this.runMessage(run)
+    if (msg === undefined) {
+      return null
+    }
+    const items = CodexService.readItems(msg)
+    let index = items.findIndex((it) => it.id === itemId)
+    if (index < 0) {
+      if (create === null) {
+        return null
+      }
+      items.push(create)
+      index = items.length - 1
+    }
+    const item = items[index]
+    mutator(item)
+    msg.codexItemsJson = JSON.stringify(items)
+    CodexService.syncReasoning(msg, items)
+    return item
+  }
+
+  /** reasoning 条目的公共包装：类型/状态统一，改完同步 msg.reasoning（兼容旧字段与旧消息回退） */
+  private mutateReasoning(run: RunState, itemId: string, mutator: (item: CodexItemDto) => void): CodexItemDto | null {
+    return this.mutateItem(
+      run,
+      itemId,
+      { id: itemId, type: 'reasoning', summary: [], content: [], status: 'inProgress' },
+      (it) => {
+        if (!Array.isArray(it.summary)) {
+          it.summary = []
+        }
+        if (!Array.isArray(it.content)) {
+          it.content = []
+        }
+        it.status = 'inProgress'
+        mutator(it)
+      }
+    )
+  }
+
+  /** 推理条目的展示文本：优先 summary（服务商摘要），为空时用原始 content */
+  private static reasoningText(item: CodexItemDto): string {
+    const summary = (item.summary ?? [])
+      .filter((s): s is string => typeof s === 'string')
+      .map((s) => s.trim())
+      .filter((s) => s !== '')
+    if (summary.length > 0) {
+      return summary.join('\n\n')
+    }
+    return (item.content ?? [])
+      .filter((s): s is string => typeof s === 'string')
+      .join('\n\n')
+      .trim()
+  }
+
+  /** 本轮全部 reasoning 条目拼回 msg.reasoning（旧字段；界面按条目分段渲染） */
+  private static syncReasoning(msg: Message, items: CodexItemDto[]): void {
+    const parts: string[] = []
+    for (const it of items) {
+      if (it.type !== 'reasoning') {
+        continue
+      }
+      const text = CodexService.reasoningText(it)
+      if (text !== '') {
+        parts.push(text)
+      }
+    }
+    msg.reasoning = parts.join('\n\n')
+  }
+
+  /** turn/plan/updated：把计划步骤写成计划条目（原地更新已有的 plan 条目） */
+  private applyTurnPlan(run: RunState, params: Record<string, unknown>): void {
+    const rawPlan = Array.isArray(params['plan']) ? (params['plan'] as Array<Record<string, unknown>>) : []
+    if (rawPlan.length === 0) {
       return
     }
-    const existing = this.updateItem(run, item.id, (it) => {
-      const merged: CodexItemDto = { ...it, ...item }
-      for (const key of Object.keys(merged) as Array<keyof CodexItemDto>) {
-        if (merged[key] === undefined) {
-          delete merged[key]
+    const lines: string[] = []
+    let inProgress = false
+    for (const step of rawPlan) {
+      const text = typeof step['step'] === 'string' ? (step['step'] as string) : ''
+      const status = typeof step['status'] === 'string' ? (step['status'] as string) : 'pending'
+      if (status === 'inProgress') {
+        inProgress = true
+      }
+      const mark = status === 'completed' ? '[x]' : '[ ]'
+      lines.push('- ' + mark + ' ' + text + (status === 'inProgress' ? '（进行中）' : ''))
+    }
+    const explanation = typeof params['explanation'] === 'string' ? (params['explanation'] as string) : ''
+    const text = (explanation !== '' ? explanation + '\n\n' : '') + lines.join('\n')
+    const msg = this.runMessage(run)
+    if (msg === undefined) {
+      return
+    }
+    const items = CodexService.readItems(msg)
+    let plan = items.find((it) => it.type === 'plan')
+    if (plan === undefined) {
+      plan = { id: 'turn-plan', type: 'plan', text: '', status: 'completed' }
+      items.push(plan)
+    }
+    plan.text = text
+    plan.status = inProgress ? 'inProgress' : 'completed'
+    msg.codexItemsJson = JSON.stringify(items)
+    this.emitItem(run, plan)
+  }
+
+  private handleItem(run: RunState, raw: Record<string, unknown>, completed: boolean): void {
+    const incoming = CodexService.convertItem(raw, completed)
+    if (incoming === null) {
+      return
+    }
+    const msg = this.runMessage(run)
+    if (msg === undefined) {
+      return
+    }
+    const items = CodexService.readItems(msg)
+    let index = items.findIndex((it) => it.id === incoming.id)
+    if (index < 0) {
+      items.push(incoming)
+      index = items.length - 1
+    } else {
+      const prev = items[index]
+      const merged: CodexItemDto = { ...prev }
+      for (const key of Object.keys(incoming) as Array<keyof CodexItemDto>) {
+        const value = incoming[key]
+        if (value !== undefined) {
+          ;(merged as unknown as Record<string, unknown>)[key] = value
         }
       }
-      Object.assign(it, merged)
-    }, item)
-    if (existing !== null) {
-      this.host.emit({ type: 'codex:item', conversationId: run.convId, messageId: run.messageId, item: existing })
+      // 增量期间已累积、但完成事件里为空的字段不要被清空
+      if (incoming.type === 'reasoning') {
+        const rawSummary = incoming.summary ?? []
+        const rawContent = incoming.content ?? []
+        const oldSummary = prev.summary ?? []
+        const oldContent = prev.content ?? []
+        const hasText = (list: string[]): boolean => list.some((s) => typeof s === 'string' && s.trim() !== '')
+        merged.summary = hasText(rawSummary) ? rawSummary : hasText(oldSummary) ? oldSummary : rawSummary
+        merged.content = hasText(rawContent) ? rawContent : hasText(oldContent) ? oldContent : rawContent
+      }
+      if (incoming.type === 'agentMessage' && (incoming.text ?? '') === '' && (prev.text ?? '') !== '') {
+        merged.text = prev.text
+      }
+      if (incoming.type === 'commandExecution' && (incoming.output ?? '') === '' && (prev.output ?? '') !== '') {
+        merged.output = prev.output
+      }
+      items[index] = merged
     }
-    if (item.type === 'agentMessage' && completed && item.text !== undefined) {
-      this.patchAssistant(run, (msg) => {
-        msg.content = item.text ?? ''
-        msg.displayContent = msg.content
-      }, { content: item.text })
-    }
-    if (item.type === 'reasoning' && completed && item.summary !== undefined && item.summary.length > 0) {
-      const text = item.summary.join('\n')
-      this.patchAssistant(run, (msg) => {
-        msg.reasoning = text
-      }, { reasoning: text })
+    msg.codexItemsJson = JSON.stringify(items)
+    const stored = items[index]
+    CodexService.syncReasoning(msg, items)
+    this.emitItem(run, stored)
+    if (stored.type === 'agentMessage' && completed) {
+      msg.content = stored.text ?? ''
+      msg.displayContent = msg.content
+      this.host.emit({
+        type: 'message:patched',
+        conversationId: run.convId,
+        messageId: run.messageId,
+        patch: { content: msg.content, displayContent: msg.content }
+      })
     }
   }
 
   private appendErrorItem(run: RunState, message: string): void {
+    const msg = this.runMessage(run)
+    if (msg === undefined) {
+      return
+    }
+    const items = CodexService.readItems(msg)
     const item: CodexItemDto = { id: 'error-' + generateMessageId(), type: 'error', text: message, status: 'failed' }
-    this.updateItem(run, item.id, () => undefined, item)
-    this.host.emit({ type: 'codex:item', conversationId: run.convId, messageId: run.messageId, item })
+    items.push(item)
+    msg.codexItemsJson = JSON.stringify(items)
+    this.emitItem(run, item)
   }
 
   private static convertItem(raw: Record<string, unknown>, completed: boolean): CodexItemDto | null {
@@ -1030,70 +1304,6 @@ export class CodexService {
     return item
   }
 
-  /** 更新 assistant 消息的 codexItems 列表并持久化（增量扫描） */
-  private updateItem(
-    run: RunState,
-    itemId: string,
-    mutator: (item: CodexItemDto) => unknown,
-    insert?: CodexItemDto
-  ): CodexItemDto | null {
-    const conv = this.host.findConversation(run.convId)
-    if (conv === undefined) {
-      return null
-    }
-    const msg = conv.messages.find((m) => m.id === run.messageId)
-    if (msg === undefined) {
-      return null
-    }
-    let items: CodexItemDto[] = []
-    try {
-      const parsed = JSON.parse(msg.codexItemsJson || '[]')
-      if (Array.isArray(parsed)) {
-        items = parsed as CodexItemDto[]
-      }
-    } catch {
-      items = []
-    }
-    const index = items.findIndex((it) => it.id === itemId)
-    if (index >= 0) {
-      mutator(items[index])
-      msg.codexItemsJson = JSON.stringify(items)
-      return items[index]
-    }
-    if (insert !== undefined) {
-      items.push(insert)
-      msg.codexItemsJson = JSON.stringify(items)
-      return insert
-    }
-    return null
-  }
-
-  private patchAssistant(
-    run: RunState,
-    mutator: (msg: Message) => void,
-    patchHint: Record<string, unknown>
-  ): void {
-    const conv = this.host.findConversation(run.convId)
-    if (conv === undefined) {
-      return
-    }
-    const msg = conv.messages.find((m) => m.id === run.messageId)
-    if (msg === undefined) {
-      return
-    }
-    mutator(msg)
-    const patch: Record<string, unknown> = {}
-    for (const key of Object.keys(patchHint)) {
-      patch[key] = (msg as unknown as Record<string, unknown>)[
-        key === 'content' ? 'content' : key === 'reasoning' ? 'reasoning' : key
-      ]
-    }
-    if ('content' in patchHint) {
-      patch['displayContent'] = msg.displayContent
-    }
-    this.host.emit({ type: 'message:patched', conversationId: run.convId, messageId: run.messageId, patch })
-  }
-
   private finishRun(run: RunState, status: 'ok' | 'error' | 'aborted', errorText: string): void {
     if (this.runs.get(run.convId) !== run) {
       return
@@ -1108,8 +1318,21 @@ export class CodexService {
         this.appendErrorItem(run, errorText.trim())
       }
       const msg = conv.messages.find((m) => m.id === run.messageId)
-      if (msg !== undefined && msg.content === '' && status === 'aborted') {
-        msg.content = ''
+      if (msg !== undefined) {
+        // 轮次异常结束/被中止时，仍在 inProgress 的条目不会再有完成事件：收尾成对应终态，
+        // 避免界面在回合结束后仍显示「正在运行 / 正在调用」。
+        const items = CodexService.readItems(msg)
+        let changed = false
+        for (const it of items) {
+          if (it.status === 'inProgress') {
+            it.status = status === 'aborted' ? 'declined' : 'failed'
+            changed = true
+            this.emitItem(run, it)
+          }
+        }
+        if (changed) {
+          msg.codexItemsJson = JSON.stringify(items)
+        }
       }
     }
     const model = activeCodexProfile(this.configStore.load())?.model ?? ''

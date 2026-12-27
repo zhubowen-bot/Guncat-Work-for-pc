@@ -237,7 +237,11 @@ export function CodexItemCard({ item }: { item: CodexItemDto }) {
           : item.status === 'failed'
             ? '调用失败'
             : '已调用'
-    const hasDetails = (item.arguments ?? '') !== '' || (item.result ?? '') !== '' || (item.error ?? '') !== ''
+    const hasDetails =
+      (item.arguments ?? '') !== '' ||
+      (item.output ?? '') !== '' ||
+      (item.result ?? '') !== '' ||
+      (item.error ?? '') !== ''
     return (
       <TimelineRow
         icon={<IconList size={14} />}
@@ -247,6 +251,9 @@ export function CodexItemCard({ item }: { item: CodexItemDto }) {
       >
         {item.arguments !== undefined && item.arguments !== '' ? (
           <pre className="cx-tl-pre">{item.arguments.slice(0, 8000)}</pre>
+        ) : null}
+        {item.output !== undefined && item.output !== '' ? (
+          <pre className="cx-tl-output">{item.output.slice(-8000)}</pre>
         ) : null}
         {item.result !== undefined && item.result !== '' ? (
           <pre className="cx-tl-output">{item.result.slice(0, 20000)}</pre>
@@ -340,123 +347,111 @@ export function CodexTimeline({ items }: { items: CodexItemDto[] }) {
   )
 }
 
-function AssistantMessageView({
-  message,
-  mode,
-  isLast,
-  streaming
-}: {
-  message: MessageDto
-  mode: string
-  isLast: boolean
-  streaming: boolean
-}) {
-  const send = useStore((s) => s.send)
-  const patchMessageContent = useStore((s) => s.patchMessageContent)
-  const freezeAutoScroll = useStore((s) => s.freezeAutoScroll)
-  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
-  const [copied, setCopied] = useState(false)
+function reasoningTextOf(item: CodexItemDto): string {
+  const summary = (item.summary ?? [])
+    .map((s) => (typeof s === 'string' ? s.trim() : ''))
+    .filter((s) => s !== '')
+  if (summary.length > 0) {
+    return summary.join('\n\n')
+  }
+  return (item.content ?? [])
+    .map((s) => (typeof s === 'string' ? s.trim() : ''))
+    .filter((s) => s !== '')
+    .join('\n\n')
+}
 
-  const body = message.displayContent !== '' ? message.displayContent : message.content
+/** 单个思考分段：流式时自动展开，完成后自动收起；可手动折叠 */
+function ReasoningBlock({ item, streaming }: { item: CodexItemDto; streaming: boolean }) {
+  const text = reasoningTextOf(item)
+  const [open, setOpen] = useState(streaming)
+  const wasStreaming = useRef(streaming)
+  useEffect(() => {
+    if (streaming) {
+      setOpen(true)
+    } else if (wasStreaming.current) {
+      setOpen(false)
+    }
+    wasStreaming.current = streaming
+  }, [streaming])
+  if (text === '') {
+    return null
+  }
+  return (
+    <details
+      className="cx-reasoning"
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary>
+        <span className="cx-reasoning__dot" data-streaming={streaming} />
+        思考过程
+      </summary>
+      <div className="cx-reasoning__body">{text}</div>
+    </details>
+  )
+}
+
+function activityLabelOf(runningItem: CodexItemDto | undefined): string {
+  if (runningItem === undefined) {
+    return '正在思考…'
+  }
+  switch (runningItem.type) {
+    case 'commandExecution':
+      return '正在运行命令…'
+    case 'mcpToolCall':
+    case 'dynamicToolCall':
+      return '正在调用工具…'
+    case 'webSearch':
+      return '正在联网搜索…'
+    case 'fileChange':
+      return '正在修改文件…'
+    case 'plan':
+      return '正在整理计划…'
+    case 'agentMessage':
+      return '正在输出…'
+    case 'reasoning':
+      return '正在思考…'
+    default:
+      return '正在处理…'
+  }
+}
+
+/** 最终答复块：Markdown + guncat-ui 界面块（交互模式）+ 复制按钮 */
+function FinalAnswer({
+  body,
+  streaming,
+  isLast,
+  aigcEnabled,
+  onSend,
+  onStateChange
+}: {
+  body: string
+  streaming: boolean
+  isLast: boolean
+  aigcEnabled: boolean
+  onSend: (value: string) => void
+  onStateChange: (stateJson: string) => void
+}) {
+  const [copied, setCopied] = useState(false)
   const parts = useMemo(() => GuncatUiParts.build(body, true), [body])
   const hasUi = parts.segments.some((s) => s.type === 'ui')
   const text = hasUi ? parts.textOnly : body
-  const items = (message.codexItems ?? []).filter((it) => !HIDDEN_ITEM_TYPES.has(it.type))
-  const planItems = items.filter((it) => it.type === 'plan')
-  const errorItems = items.filter((it) => it.type === 'error')
-  const timelineItems = items.filter((it) => it.type !== 'plan' && it.type !== 'error')
-  // 正在运行时的状态条：Codex 不一定会回思考正文，但至少明确告诉用户「还在思考 / 正在做什么」
-  const runningItem = [...items].reverse().find((it) => it.status === 'inProgress')
-  let activityLabel = '正在思考…'
-  if (runningItem !== undefined) {
-    switch (runningItem.type) {
-      case 'commandExecution':
-        activityLabel = '正在运行命令…'
-        break
-      case 'mcpToolCall':
-      case 'dynamicToolCall':
-        activityLabel = '正在调用工具…'
-        break
-      case 'webSearch':
-        activityLabel = '正在联网搜索…'
-        break
-      case 'fileChange':
-        activityLabel = '正在修改文件…'
-        break
-      case 'plan':
-        activityLabel = '正在整理计划…'
-        break
-      default:
-        activityLabel = '正在处理…'
-    }
-  } else if (body.trim() !== '') {
-    activityLabel = '正在输出…'
-  }
-  const reasoningSnippet =
-    message.reasoning
-      .trim()
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line !== '')
-      .pop() ?? ''
-
   return (
-    <div className="cx-msg cx-msg--assistant">
-      {message.reasoning.trim() !== '' ? (
-        <details className="cx-reasoning" open={streaming}>
-          <summary>
-            <span className="cx-reasoning__dot" data-streaming={streaming} />
-            思考过程
-          </summary>
-          <div className="cx-reasoning__body">{message.reasoning}</div>
-        </details>
-      ) : null}
-
-      {planItems.map((it) => (
-        <CodexItemCard key={it.id} item={it} />
-      ))}
-
-      {timelineItems.length > 0 ? <CodexTimeline items={timelineItems} /> : null}
-
-      {errorItems.map((it) => (
-        <CodexItemCard key={it.id} item={it} />
-      ))}
-
-      {streaming ? (
-        <div className="cx-activity" role="status" aria-live="polite">
-          <span className="cx-activity__dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="cx-activity__label">{activityLabel}</span>
-          {reasoningSnippet !== '' ? (
-            <span className="cx-activity__snippet" title={reasoningSnippet}>
-              {reasoningSnippet}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
+    <div className="cx-final">
       {text.trim() !== '' ? (
         <div className="cx-md">
           <Markdown text={text} />
         </div>
       ) : null}
-
       {hasUi ? (
         <GuncatUiBlock
           content={body}
           interactive={isLast && !streaming}
           streaming={streaming}
-          onSend={(value) => void send(value)}
-          onStateChange={(stateJson) => {
-            freezeAutoScroll(600)
-            void patchMessageContent(message.id, GuncatUiTrailer.append(body, stateJson))
-          }}
+          onSend={onSend}
+          onStateChange={onStateChange}
         />
       ) : null}
-
       {!streaming && body.trim() !== '' ? (
         <div className="cx-msg__actions">
           <button
@@ -474,6 +469,147 @@ function AssistantMessageView({
             {copied ? '已复制' : '复制'}
           </button>
           {aigcEnabled ? <span className="cx-aigc">AI生成</span> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** 对话流里不单列的类型 */
+const NON_DISPLAY_ITEM_TYPES = new Set(['userMessage', 'functionCallOutput', 'hookPrompt'])
+
+function AssistantMessageView({
+  message,
+  mode,
+  isLast,
+  streaming
+}: {
+  message: MessageDto
+  mode: string
+  isLast: boolean
+  streaming: boolean
+}) {
+  const send = useStore((s) => s.send)
+  const patchMessageContent = useStore((s) => s.patchMessageContent)
+  const freezeAutoScroll = useStore((s) => s.freezeAutoScroll)
+  const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
+
+  const items = (message.codexItems ?? []).filter((it) => !NON_DISPLAY_ITEM_TYPES.has(it.type))
+  const agentItems = items.filter((it) => it.type === 'agentMessage')
+  const finalAgentId = agentItems.length > 0 ? agentItems[agentItems.length - 1].id : ''
+  const storedBody = message.displayContent !== '' ? message.displayContent : message.content
+
+  // 正在运行时的状态条：Codex 不一定回思考正文，但至少明确告诉用户「还在思考 / 正在做什么」
+  const runningItem = [...items].reverse().find((it) => it.status === 'inProgress')
+  const activityLabel = activityLabelOf(runningItem)
+  const lastReasoning = [...items].reverse().find((it) => it.type === 'reasoning')
+  const reasoningSource = lastReasoning !== undefined ? reasoningTextOf(lastReasoning) : message.reasoning
+  const reasoningSnippet =
+    reasoningSource
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .pop() ?? ''
+
+  const renderFinal = (body: string, key: string): ReactNode => (
+    <div key={key} className="cx-final-slot">
+      <FinalAnswer
+        body={body}
+        streaming={streaming}
+        isLast={isLast}
+        aigcEnabled={aigcEnabled}
+        onSend={(value) => void send(value)}
+        onStateChange={(stateJson) => {
+          freezeAutoScroll(600)
+          void patchMessageContent(message.id, GuncatUiTrailer.append(body, stateJson))
+        }}
+      />
+    </div>
+  )
+
+  // 按时间顺序把条目排成：思考分段 / 中途回复 / 工具时间线 / 计划 / 错误 / 最终回复
+  const content: ReactNode[] = []
+  if (items.length === 0) {
+    // 旧消息（没有 codexItems）：沿用 message.reasoning + message.content
+    if (message.reasoning.trim() !== '') {
+      content.push(
+        <details key="legacy-reasoning" className="cx-reasoning">
+          <summary>
+            <span className="cx-reasoning__dot" data-streaming={false} />
+            思考过程
+          </summary>
+          <div className="cx-reasoning__body">{message.reasoning}</div>
+        </details>
+      )
+    }
+    if (streaming || storedBody.trim() !== '') {
+      content.push(renderFinal(storedBody, 'legacy-final'))
+    }
+  } else {
+    const blocks: ReactNode[] = []
+    let toolBuffer: CodexItemDto[] = []
+    const flushTools = (): void => {
+      if (toolBuffer.length === 0) {
+        return
+      }
+      blocks.push(<CodexTimeline key={`tl-${toolBuffer[0].id}`} items={toolBuffer} />)
+      toolBuffer = []
+    }
+    let renderedFinal = false
+    for (const it of items) {
+      const isFinalAgent = it.type === 'agentMessage' && it.id === finalAgentId
+      const isTextBlock = it.type === 'reasoning' || it.type === 'agentMessage' || it.type === 'plan' || it.type === 'error'
+      if (!isTextBlock) {
+        toolBuffer.push(it)
+        continue
+      }
+      flushTools()
+      if (it.type === 'reasoning') {
+        blocks.push(<ReasoningBlock key={it.id} item={it} streaming={streaming && it.status === 'inProgress'} />)
+      } else if (it.type === 'agentMessage') {
+        if (isFinalAgent) {
+          // 最终回复：流式期间用条目文本（实时）；完成后用 message.content（包含交互界面回写的状态尾标记）
+          const body = it.status === 'inProgress' ? (it.text ?? '') : storedBody !== '' ? storedBody : (it.text ?? '')
+          blocks.push(renderFinal(body, it.id))
+          renderedFinal = true
+        } else {
+          const text = it.text ?? ''
+          if (text.trim() !== '') {
+            blocks.push(
+              <div key={it.id} className="cx-md cx-md--commentary">
+                <Markdown text={text} />
+              </div>
+            )
+          }
+        }
+      } else {
+        blocks.push(<CodexItemCard key={it.id} item={it} />)
+      }
+    }
+    flushTools()
+    content.push(...blocks)
+    if (!renderedFinal && storedBody.trim() !== '') {
+      content.push(renderFinal(storedBody, 'fallback-final'))
+    }
+  }
+
+  return (
+    <div className="cx-msg cx-msg--assistant">
+      {content}
+      {streaming ? (
+        <div className="cx-activity" role="status" aria-live="polite">
+          <span className="cx-activity__dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="cx-activity__label">{activityLabel}</span>
+          {reasoningSnippet !== '' ? (
+            <span className="cx-activity__snippet" title={reasoningSnippet}>
+              {reasoningSnippet}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -499,8 +635,20 @@ export function CodexThread() {
     return ''
   })()
 
-  const lastLength = messages[messages.length - 1]?.content.length ?? 0
-  const lastItemsLen = messages[messages.length - 1]?.codexItems?.length ?? 0
+  const lastMessage = messages[messages.length - 1]
+  // 流式期间 content 可能不变（思考/中途回复/Tool 输出都在 codexItems 里），把条目的文本增量也算进滚动信号
+  const lastLength =
+    (lastMessage?.content.length ?? 0) +
+    (lastMessage?.codexItems ?? []).reduce(
+      (n, it) =>
+        n +
+        (it.text?.length ?? 0) +
+        (it.output?.length ?? 0) +
+        (it.summary ?? []).join('').length +
+        (it.content ?? []).join('').length,
+      0
+    )
+  const lastItemsLen = lastMessage?.codexItems?.length ?? 0
 
   useEffect(() => {
     const el = scrollRef.current

@@ -23,9 +23,11 @@ import {
   buildCodexAuthJson,
   buildCodexConfigToml,
   buildCodexModelCatalog,
+  codexEffectiveSandboxMode,
   codexEffortForInteractive,
   codexEffortForWork,
   codexModelReasoningLevels,
+  codexSandboxPolicy,
   defaultCodexSettings,
   normalizeCodexSettings,
   tableOcrModel,
@@ -114,7 +116,8 @@ const SAMPLE_SETTINGS: AppSettingsDto = {
 }
 
 const WORK_ITEMS: CodexItemDto[] = [
-  { id: 'i1', type: 'reasoning', summary: ['先看工作区里有什么文件'], content: [] },
+  { id: 'i0', type: 'reasoning', summary: ['先确认口径，再跑分析脚本。'], content: [], status: 'completed' },
+  { id: 'i1', type: 'agentMessage', text: '我先看下工作区里的数据文件。', status: 'completed' },
   {
     id: 'i2',
     type: 'commandExecution',
@@ -140,7 +143,14 @@ const WORK_ITEMS: CodexItemDto[] = [
     arguments: '{"code":"print(1)"}',
     result: '1'
   },
-  { id: 'i5', type: 'webSearch', query: '2024 Q3 行业报告', status: 'completed' }
+  { id: 'i5', type: 'webSearch', query: '2024 Q3 行业报告', status: 'completed' },
+  { id: 'i6', type: 'reasoning', summary: [], content: ['数据已核对，给出最终结论。'], status: 'completed' },
+  {
+    id: 'i7',
+    type: 'agentMessage',
+    text: '分析完成：本季营收 1,284 万，同比增长 18.6%。',
+    status: 'completed'
+  }
 ]
 
 function sampleConversation(mode: AgentMode, content: string): ConversationDto {
@@ -330,9 +340,11 @@ export {
   buildCodexAuthJson,
   buildCodexConfigToml,
   buildCodexModelCatalog,
+  codexEffectiveSandboxMode,
   codexEffortForInteractive,
   codexEffortForWork,
   codexModelReasoningLevels,
+  codexSandboxPolicy,
   defaultCodexSettings,
   normalizeCodexSettings,
   tableOcrModel,

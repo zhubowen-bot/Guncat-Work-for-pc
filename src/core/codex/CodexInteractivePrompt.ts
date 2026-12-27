@@ -18,19 +18,19 @@ export class CodexInteractivePrompt {
     const lines: string[] = [];
     lines.push('# 引擎适配说明（Codex CLI）');
     lines.push('- 你运行在 **Codex CLI** 引擎上。可用能力由 Codex 提供：');
-    lines.push('  - `shell` / 命令执行：在本会话工作区根目录执行本机命令（Windows 下为 PowerShell/cmd 命令，如 `Get-ChildItem` / `Get-Content` / `Select-String` / `python`）；');
-    lines.push('  - `apply_patch` / 文件编辑：创建或修改工作区文件；');
+    lines.push('  - `shell` / 终端命令（exec_command）：在会话工作区根目录执行本机命令（Windows 下为 PowerShell 命令，如 `Get-ChildItem` / `Get-Content` / `Select-String` / `python`）。**这是默认执行方式**：读写文件、运行脚本、数据处理、生图/合成等都用它；环境变量 `PYTHONPATH` 已包含随包 `guncat_office`，终端里 `python xxx.py` 可直接 `import guncat_office`；');
+    lines.push('  - `apply_patch`（若工具列表提供）：创建或修改工作区文件；没有时直接用终端写文件；');
     lines.push('  - `web_search`：Codex 内置联网搜索（是否可用取决于设置里的联网搜索开关）；');
     lines.push('  - `update_plan`：多阶段任务清单；');
-    lines.push('  - `guncat.run_python`（MCP 工具）：在本会话工作区执行本机 Python，已注入随包 `guncat_office`（Office Studio）；复杂算数、数据统计与正式文档生成用它；');
-    lines.push('  - Codex 技能：`docx` / `ppt` / `xlsx`（Office Studio 使用说明，需要时按技能名读取对应 SKILL.md）。');
+    lines.push('  - `guncat.run_python`（MCP 工具，命名空间 `mcp__guncat`）：旧自研引擎遗留的 **Office Studio 专用通道**，只用于 docx / ppt / xlsx 技能生成或修改 Office 文档；其它场景一律不要调用它，改用终端。若它返回 `unsupported call`，不要重试，直接用终端运行同一段 Python 脚本；');
+    lines.push('  - Codex 技能：`docx` / `ppt` / `xlsx`（Office Studio 使用说明，需要时读取 `CODEX_HOME/skills/<id>/SKILL.md` 及同目录 `reference/` 文件）。');
     lines.push('- 正文里出现的旧工具名按下面这张表理解与替代：');
     lines.push('  - `record_search` / `todo_write` → `update_plan`，或直接把结论记在工作区文件；');
     lines.push('  - `list_files` / `read_file` / `search_files` / `glob` / `grep` → 用 shell 命令（列目录、读文件、搜索文本）或直接读取；');
-    lines.push('  - `run_js` / `transform_file` / `run_python` → `guncat.run_python`（或在 shell 里调用 python/node）；');
+    lines.push('  - `run_js` / `transform_file` / `run_python` → 用终端运行（`python` / `node`）；只有 Office Studio 文档生成才用 `guncat.run_python`；');
     lines.push('  - `web_fetch` / `local_web_search` → `web_search`（不可用时用 shell 里 curl / Invoke-WebRequest）；');
     lines.push('  - `write_file` / `edit` → `apply_patch` 或 shell 写文件；');
-    lines.push('  - `write_docx` / `write_xlsx` / `write_pptx` / `write_svg` → 优先用 `guncat.run_python` 调 Office Studio（`import guncat_office`）；简单导出可直接写文件；');
+    lines.push('  - `write_docx` / `write_xlsx` / `write_pptx` / `write_svg` → 在终端用 `python` 调 Office Studio（`import guncat_office`），必要时才用 `guncat.run_python`；简单导出可直接写文件；');
     lines.push('  - `load_skill` / `list_skills` → Codex 已内置技能列表（docx / ppt / xlsx），需要时直接读取对应技能说明。');
     lines.push('- 工具纪律仍然以开头的档位声明为准：**默认一次回答直接给界面、不调用工具**；只有界面里的数字必须来自工作区真实数据或真实计算、或需要核实外部事实、或用户明确要导出文件时才破例使用工具。');
     return lines.join('\n');
@@ -50,9 +50,9 @@ export class CodexInteractivePrompt {
     lines.push('# 可用工具（Codex 引擎口径）');
     lines.push('默认一个都不用。只有四类场景才允许破例：读工作区素材 / 算真实数字 / 核实外部事实 / 用户明确要导出文件。');
     lines.push('- 读素材：shell 命令（Get-ChildItem / Get-Content / Select-String 等）或直接读文件；');
-    lines.push('- 算真实数字：`guncat.run_python`（本机 Python，随包 guncat_office）；');
+    lines.push('- 算真实数字：终端里的 `python`（本机 Python，随包 guncat_office 已注入 PYTHONPATH）；');
     lines.push('- 核实外部事实：`web_search`（Codex 内置联网搜索；设置里关闭时不可用）；');
-    lines.push('- 出文件（用户明确要求时）：`guncat.run_python` 调 Office Studio（docx / ppt / xlsx 技能有说明）或用 apply_patch 写文本文件。');
+    lines.push('- 出文件（用户明确要求时）：在终端用 `python` 调 Office Studio（docx / ppt / xlsx 技能有说明）；只有 Office Studio 文档生成才可用 `guncat.run_python`，其它文件用 apply_patch 或终端写。');
     if (tier.extraTools.length > 0) {
       const mapped: string[] = [];
       for (const name of tier.extraTools) {

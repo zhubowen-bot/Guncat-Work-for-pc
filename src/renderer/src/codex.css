@@ -810,6 +810,25 @@ button.cx-tl-row__head:hover {
   word-break: break-word;
 }
 
+/* 最终答复块：Markdown / 界面块 + 操作行 */
+.cx-final {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cx-final-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 中途回复（commentary）：与最终答复同字号、同颜色，仅不带复制按钮 */
+.cx-md--commentary {
+  color: var(--text);
+}
+
 .cx-msg__actions {
   display: flex;
   align-items: center;

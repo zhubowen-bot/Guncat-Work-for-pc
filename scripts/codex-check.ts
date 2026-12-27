@@ -83,16 +83,42 @@ async function main(): Promise<void> {
       configToml.includes('requires_openai_auth = true')
   )
   check('config.toml：指向独立目录内的模型目录', configToml.includes('model_catalog_json = "guncat-model-catalog.json"'))
+  check(
+    'config.toml：工作区可写沙箱允许联网',
+    configToml.includes('[sandbox_workspace_write]') && configToml.includes('network_access = true')
+  )
+  if (process.platform === 'win32') {
+    check(
+      'config.toml：写入 [windows] sandbox = "mxc"（避免 Windows 上 workspace-write 被降级为只读拦截全部命令）',
+      configToml.includes('[windows]') && configToml.includes('sandbox = "mxc"')
+    )
+  }
   const auth = JSON.parse(fs.readFileSync(path.join(home, 'auth.json'), 'utf8')) as Record<string, unknown>
   check('auth.json：写入 OPENAI_API_KEY', auth['OPENAI_API_KEY'] === 'sk-check-fake')
   const catalog = JSON.parse(fs.readFileSync(path.join(home, 'guncat-model-catalog.json'), 'utf8')) as {
     models: Array<Record<string, unknown>>
   }
   check('模型目录：登记 deepseek-flash', catalog.models.length === 1 && catalog.models[0]['slug'] === 'deepseek-flash')
-  check('AGENTS.md：写入个性化指令', fs.readFileSync(path.join(home, 'AGENTS.md'), 'utf8').includes('始终用简体中文回答。'))
+  const agentsMd = fs.readFileSync(path.join(home, 'AGENTS.md'), 'utf8')
+  check('AGENTS.md：写入个性化指令', agentsMd.includes('始终用简体中文回答。'))
+  check(
+    'AGENTS.md：内置终端优先 + run_python 仅限 Office Studio 约定',
+    agentsMd.includes('执行方式：终端优先') &&
+      agentsMd.includes('guncat.run_python') &&
+      agentsMd.includes('仅用于 Office Studio') &&
+      agentsMd.includes('unsupported call')
+  )
   check(
     'Office 技能复制进 CODEX_HOME/skills（docx / ppt / xlsx）',
     ['docx', 'ppt', 'xlsx'].every((id) => fs.existsSync(path.join(home, 'skills', id, 'SKILL.md')))
+  )
+  const skillCopy = fs.readFileSync(path.join(home, 'skills', 'ppt', 'SKILL.md'), 'utf8')
+  check(
+    'Office 技能副本带 Codex 运行提示（终端 python 优先、吞掉旧工具名）',
+    skillCopy.startsWith('> **电脑版（Codex CLI）运行提示**') &&
+      skillCopy.includes('guncat_office') &&
+      skillCopy.includes('load_skill') &&
+      !fs.readFileSync(path.join(resourcesRoot, 'skills', 'ppt', 'SKILL.md'), 'utf8').startsWith('> **电脑版（Codex CLI）运行提示**')
   )
 
   console.log('\n2. 本地 MCP 工具桥（run_python + Office Studio）')
@@ -209,6 +235,113 @@ async function main(): Promise<void> {
       }
       const input = Array.isArray(body['input']) ? (body['input'] as Array<Record<string, unknown>>) : []
       const rawInputJson = JSON.stringify(input)
+      const hasToolOutput = input.some((it) => it['type'] === 'function_call_output')
+      const sendSse = (events: Array<Record<string, unknown>>): void => {
+        let sse = ''
+        for (const e of events) {
+          sse += 'event: ' + (e['type'] as string) + '\ndata: ' + JSON.stringify(e) + '\n\n'
+        }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        res.end(sse)
+      }
+      if (rawInputJson.includes('多段流式测试')) {
+        // 多段流式：思考(summary) → 中途回复 → 工具调用 → 思考(原始文本) → 最终回复
+        if (!hasToolOutput) {
+          mockToolRounds++
+          sendSse([
+            { type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs_a', summary: [], content: [] } },
+            {
+              type: 'response.reasoning_summary_part.added',
+              item_id: 'rs_a',
+              summary_index: 0,
+              part: { type: 'summary_text', text: '' }
+            },
+            { type: 'response.reasoning_summary_text.delta', item_id: 'rs_a', summary_index: 0, delta: '先确认工作区。' },
+            { type: 'response.output_item.done', item: { type: 'reasoning', id: 'rs_a', summary: ['先确认工作区。'], content: [] } },
+            { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_a1', content: [] } },
+            { type: 'response.output_text.delta', item_id: 'msg_a1', content_index: 0, delta: '我先检查' },
+            { type: 'response.output_text.delta', item_id: 'msg_a1', content_index: 0, delta: '一下环境。' },
+            {
+              type: 'response.output_item.done',
+              item: { type: 'message', role: 'assistant', id: 'msg_a1', content: [{ type: 'output_text', text: '我先检查一下环境。' }] }
+            },
+            {
+              type: 'response.output_item.added',
+              item: {
+                type: 'function_call',
+                id: 'fc_multi',
+                call_id: 'call_multi',
+                name: 'run_python',
+                namespace: 'mcp__guncat',
+                arguments: '',
+                status: 'in_progress'
+              }
+            },
+            {
+              type: 'response.output_item.done',
+              item: {
+                type: 'function_call',
+                id: 'fc_multi',
+                call_id: 'call_multi',
+                name: 'run_python',
+                namespace: 'mcp__guncat',
+                arguments: JSON.stringify({ code: 'print(42)' }),
+                status: 'completed'
+              }
+            },
+            { type: 'response.completed', response: { id: 'resp_multi_1', usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } }
+          ])
+          return
+        }
+        sendSse([
+          { type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs_b', summary: [], content: [] } },
+          { type: 'response.reasoning_text.delta', item_id: 'rs_b', content_index: 0, delta: '工具已返回，组织最终答复。' },
+          {
+            type: 'response.output_item.done',
+            item: { type: 'reasoning', id: 'rs_b', summary: [], content: [{ type: 'reasoning_text', text: '工具已返回，组织最终答复。' }] }
+          },
+          { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', id: 'msg_a2', content: [] } },
+          { type: 'response.output_text.delta', item_id: 'msg_a2', content_index: 0, delta: '最终回答：完成。' },
+          {
+            type: 'response.output_item.done',
+            item: { type: 'message', role: 'assistant', id: 'msg_a2', content: [{ type: 'output_text', text: '最终回答：完成。' }] }
+          },
+          { type: 'response.completed', response: { id: 'resp_multi_2', usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } }
+        ])
+        return
+      }
+      if (rawInputJson.includes('终端执行测试') && !hasToolOutput) {
+        const execArgs = JSON.stringify({
+          cmd: 'Write-Output CODEX-TERM-OK; python -c "import guncat_office; print(\'office-ok\', guncat_office.__version__)"',
+          justification: '',
+          login: false,
+          max_output_tokens: 20000,
+          prefix_rule: [],
+          sandbox_permissions: 'use_default',
+          shell: 'powershell',
+          tty: false,
+          workdir: path.join(svcDataRoot, 'workspace')
+        })
+        sendSse([
+          {
+            type: 'response.output_item.added',
+            item: { type: 'function_call', id: 'fc_exec', call_id: 'call_exec', name: 'exec_command', arguments: '', status: 'in_progress' }
+          },
+          {
+            type: 'response.output_item.done',
+            item: {
+              type: 'function_call',
+              id: 'fc_exec',
+              call_id: 'call_exec',
+              name: 'exec_command',
+              arguments: execArgs,
+              status: 'completed'
+            }
+          },
+          { type: 'response.completed', response: { id: 'resp_exec_1', usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } }
+        ])
+        return
+      }
       const slowParallel = rawInputJson.includes('PARALLEL-A') && !rawInputJson.includes('PARALLEL-A DONE')
       if (slowParallel) {
         // 模拟一次慢回复（分块流式），用来验证「旧会话运行中时新会话可以并行完成」
@@ -249,7 +382,6 @@ async function main(): Promise<void> {
         return
       }
       const wantsTool = input.some((it) => JSON.stringify(it['content'] ?? '').includes('调用工具测试'))
-      const hasToolOutput = input.some((it) => it['type'] === 'function_call_output')
       if (wantsTool && !hasToolOutput) {
         // 模拟模型发起内置 MCP 工具调用（Responses API 的 namespace 形式）
         mockToolRounds++
@@ -453,6 +585,91 @@ async function main(): Promise<void> {
       parA.messages.length === 4 && parA.messages[3]?.content === replyText,
       `${parA.messages.length} / ${parA.messages.map((m) => m.role + ':' + m.content.slice(0, 24)).join(' | ')}`
     )
+
+    // 多段流式：思考分段 / 中途回复 / 工具调用 / 最终回复各自保留（不被后一段覆盖）
+    const multiConv = Conversation.create('work', '', 'work')
+    conversations.set(multiConv.id, multiConv)
+    const finishMulti = waitFinish(multiConv.id)
+    await service.send(multiConv.id, '多段流式测试')
+    await finishMulti
+    const multiMsg = multiConv.messages[1]
+    let multiItems: Array<Record<string, unknown>> = []
+    try {
+      multiItems = JSON.parse(multiMsg?.codexItemsJson ?? '[]') as Array<Record<string, unknown>>
+    } catch {
+      multiItems = []
+    }
+    const multiAgents = multiItems.filter((it) => it['type'] === 'agentMessage').map((it) => String(it['text'] ?? ''))
+    const multiReasons = multiItems.filter((it) => it['type'] === 'reasoning')
+    check(
+      '多段流式：中途回复与最终回复各自保留（不再互相覆盖）',
+      multiAgents.length === 2 && multiAgents[0] === '我先检查一下环境。' && multiAgents[1] === '最终回答：完成。',
+      JSON.stringify(multiAgents)
+    )
+    check('多段流式：message.content 取最后一条 agentMessage', multiMsg?.content === '最终回答：完成。', multiMsg?.content ?? '')
+    check(
+      '多段流式：思考分段保留（summary 与原始 reasoning 文本两条路径）',
+      multiReasons.length === 2 &&
+        JSON.stringify(multiReasons[0]['summary'] ?? []).includes('先确认工作区') &&
+        JSON.stringify(multiReasons[1]['content'] ?? []).includes('工具已返回'),
+      JSON.stringify(multiReasons.map((r) => ({ summary: r['summary'], content: r['content'] })))
+    )
+    check(
+      '多段流式：msg.reasoning 汇总两段思考（不是空也不是只剩最后一段）',
+      (multiMsg?.reasoning ?? '').includes('先确认工作区') && (multiMsg?.reasoning ?? '').includes('工具已返回'),
+      multiMsg?.reasoning ?? ''
+    )
+    check(
+      '多段流式：工具调用条目保留在时间线里',
+      multiItems.some((it) => it['type'] === 'mcpToolCall' && it['status'] === 'completed')
+    )
+    check(
+      '多段流式：中途回复的增量事件逐条发出（codex:item）',
+      emitted.some(
+        (e) =>
+          e.type === 'codex:item' &&
+          e.conversationId === multiConv.id &&
+          e.item.type === 'agentMessage' &&
+          e.item.text === '我先检查'
+      )
+    )
+    check(
+      '多段流式：最终回复完成后发出 message:patched',
+      emitted.some((e) => e.type === 'message:patched' && e.conversationId === multiConv.id && e.patch.content === '最终回答：完成。')
+    )
+
+    // 终端执行：「从不审批 + 工作区可写」按完全权限执行，终端里的 python 可直接 import 随包 guncat_office
+    if (process.platform === 'win32') {
+      const prevSettings = svcStore.load()
+      // 走 CodexService.saveSettings 更新它自己的配置缓存（与界面保存设置的路径一致）
+      service.saveSettings({ ...prevSettings, approvalPolicy: 'never', sandboxMode: 'workspace-write' })
+      const execConv = Conversation.create('work', '', 'work')
+      conversations.set(execConv.id, execConv)
+      const finishExec = waitFinish(execConv.id)
+      await service.send(execConv.id, '终端执行测试')
+      await finishExec
+      const execItem = emitted
+        .filter((e) => e.type === 'codex:item' && e.conversationId === execConv.id && e.item.type === 'commandExecution')
+        .map((e) => (e.type === 'codex:item' ? e.item : undefined))
+        .pop()
+      const execOut = String(execItem?.output ?? '')
+      check(
+        '终端执行：从不审批时终端直接运行（PowerShell 输出正常）',
+        execItem !== undefined && execItem.status === 'completed' && execOut.includes('CODEX-TERM-OK'),
+        (execItem?.status ?? 'missing') + ' / ' + execOut.slice(0, 120)
+      )
+      check(
+        '终端执行：终端里的 python 可 import 随包 guncat_office（PYTHONPATH 已注入）',
+        execOut.includes('office-ok'),
+        execOut.slice(0, 160)
+      )
+      check(
+        '终端执行：不弹审批卡片也不报沙箱拦截',
+        !emitted.some((e) => e.type === 'codex:approval' && e.approval.conversationId === execConv.id)
+      )
+      svcStore.save(prevSettings)
+      service.saveSettings(prevSettings)
+    }
   } finally {
     service.dispose()
     mockServer.close()

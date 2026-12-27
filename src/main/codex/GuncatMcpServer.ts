@@ -14,9 +14,11 @@ import { bootLog } from '../bootlog'
 const PROTOCOL_VERSION: string = '2025-06-18'
 
 const RUN_PYTHON_DESCRIPTION: string =
-  '在本会话的工作区里执行一段 Python（本机 Python 3.10+ 子进程，不是内嵌解释器）。' +
-  '工作目录默认是工作区根（相对路径直接访问工作区文件）；单次默认 30 秒超时、最大 180 秒；' +
-  '输出过长会截断并提示。随包 `guncat_office`（Office Studio v4：ppt / docx / xlsx 构建、预览）可直接 import；' +
+  '【仅限 Office Studio】旧自研引擎遗留的 Office Studio 专用通道，只用于 docx / ppt / xlsx 技能生成或修改 Office 文档（import guncat_office）。' +
+  '日常任务（读写文件、运行脚本、数据处理、音视频处理等）一律使用 Codex 自带终端 shell，不要调用本工具。' +
+  '调用时必须带命名空间 mcp__guncat（工具名 run_python）；若返回 unsupported call，请改用终端执行 Python 脚本，不要重试。' +
+  '执行环境：本会话工作区里的本机 Python 3.10+ 子进程；工作目录默认工作区根（相对路径直接访问工作区文件）；' +
+  '单次默认 30 秒超时、最大 180 秒；输出过长会截断并提示。随包 `guncat_office`（Office Studio v4：ppt / docx / xlsx 构建、预览）可直接 import；' +
   '其余第三方库（python-pptx / python-docx / openpyxl / XlsxWriter / Pillow / lxml / numpy 等）以本机 Python 实际安装为准，' +
   '缺库会返回可行动的报错。生成 Office 文档前先看对应技能说明（docx / ppt / xlsx）。'
 
