@@ -500,6 +500,10 @@ export class CodexService {
     const sig = CodexService.threadSigOf(profile.id, profile.baseUrl, mode, settings.interactiveTier)
     const baseConfig: Record<string, unknown> = {
       'mcp_servers.guncat.url': this.mcp.urlFor(conv.id),
+      // 内置 Office 工具桥（run_python）属于本应用自带的本地 MCP 服务：
+      // Codex 0.180 默认会对每次 MCP 工具调用发 mcpServer/elicitation/request 等用户批准，
+      // 本应用不弹工具审批（与 8.0 行为一致），在配置里直接放行为 approve。
+      'mcp_servers.guncat.default_tools_approval_mode': 'approve',
       web_search: settings.webSearchMode
     }
     const developerInstructions =
@@ -694,6 +698,23 @@ export class CodexService {
         questions
       }
       this.host.emit({ type: 'codex:approval', approval })
+      return
+    }
+    if (method === 'mcpServer/elicitation/request') {
+      // Codex 0.180 对 MCP 工具调用会先发 mcpServer/elicitation/request（mode=form，
+      // _meta.codex_approval_kind = "mcp_tool_call"，message 形如
+      // "Allow the guncat MCP server to run tool \"run_python\"?"）等客户端批准。
+      // 之前这里落到 -32601 兜底，Codex 把错误当成用户拒绝 → 工具没执行就报
+      // "user rejected MCP tool call"。线程配置里已设为 approve；这里再兜一层：
+      // 内置 guncat 服务的工具批准一律放行，其余 elicitation 明确 decline（不是报错）。
+      const server = this.server
+      if (server !== null) {
+        const meta = (params['_meta'] ?? {}) as Record<string, unknown>
+        const serverName = typeof params['serverName'] === 'string' ? (params['serverName'] as string) : ''
+        const kind = typeof meta['codex_approval_kind'] === 'string' ? (meta['codex_approval_kind'] as string) : ''
+        const accept = kind === 'mcp_tool_call' && serverName === 'guncat'
+        server.respond(id, { action: accept ? 'accept' : 'decline', content: null, _meta: null })
+      }
       return
     }
     const server = this.server

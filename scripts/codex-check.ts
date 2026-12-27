@@ -190,6 +190,7 @@ async function main(): Promise<void> {
   const svcDataRoot = path.join(base, 'svc')
   initAppPaths({ dataRoot: svcDataRoot, resourcesRoot })
   let mockRequests = 0
+  let mockToolRounds = 0
   let lastRequestBody = ''
   const replyText = '你好，这是测试回复。'
   const mockServer = http.createServer((req, res) => {
@@ -197,7 +198,59 @@ async function main(): Promise<void> {
     req.on('data', (c: Buffer) => chunks.push(c))
     req.on('end', () => {
       mockRequests++
-      lastRequestBody = Buffer.concat(chunks).toString('utf8')
+      const rawBody = Buffer.concat(chunks).toString('utf8')
+      lastRequestBody = rawBody
+      let body: Record<string, unknown> = {}
+      try {
+        body = JSON.parse(rawBody) as Record<string, unknown>
+      } catch {
+        body = {}
+      }
+      const input = Array.isArray(body['input']) ? (body['input'] as Array<Record<string, unknown>>) : []
+      const wantsTool = input.some((it) => JSON.stringify(it['content'] ?? '').includes('调用工具测试'))
+      const hasToolOutput = input.some((it) => it['type'] === 'function_call_output')
+      if (wantsTool && !hasToolOutput) {
+        // 模拟模型发起内置 MCP 工具调用（Responses API 的 namespace 形式）
+        mockToolRounds++
+        const args = JSON.stringify({ code: 'print(6*7)' })
+        const toolEvents = [
+          {
+            type: 'response.output_item.added',
+            item: {
+              type: 'function_call',
+              id: 'fc_tool',
+              call_id: 'call_tool_1',
+              name: 'run_python',
+              namespace: 'mcp__guncat',
+              arguments: '',
+              status: 'in_progress'
+            }
+          },
+          {
+            type: 'response.output_item.done',
+            item: {
+              type: 'function_call',
+              id: 'fc_tool',
+              call_id: 'call_tool_1',
+              name: 'run_python',
+              namespace: 'mcp__guncat',
+              arguments: args,
+              status: 'completed'
+            }
+          },
+          {
+            type: 'response.completed',
+            response: { id: 'resp_tool', usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } }
+          }
+        ]
+        let toolSse = ''
+        for (const e of toolEvents) {
+          toolSse += 'event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n'
+        }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        res.end(toolSse)
+        return
+      }
       const events = [
         { type: 'response.output_item.added', item: { type: 'message', role: 'assistant', content: [] } },
         { type: 'response.output_text.delta', delta: '你好，' },
@@ -308,6 +361,25 @@ async function main(): Promise<void> {
     check('交互模式：一轮完成且线程已建', interactiveConv.codexThreadId !== '' && emitted.some((e) => e.type === 'turn:finished' && e.conversationId === interactiveConv.id && e.status === 'ok'))
     check('交互模式：guncat-ui 契约已随 developerInstructions 送达模型', lastRequestBody.includes('guncat-ui') && lastRequestBody.includes('引擎适配说明（Codex CLI）'))
     check('交互模式：首条消息标题推导', interactiveConv.title === '做一个季度销售面板')
+
+    // MCP 工具调用（run_python）：Codex 0.180 默认先发 mcpServer/elicitation/request 等用户批准，
+    // 之前客户端落到 -32601 兜底被当成用户拒绝 → "user rejected MCP tool call"。
+    // 内置 guncat MCP 配置为 approve，必须直接执行完成，且不弹审批卡片。
+    const toolConv = Conversation.create('work', '', 'work')
+    conversations.set(toolConv.id, toolConv)
+    const finishTool = waitFinish(toolConv.id)
+    await service.send(toolConv.id, '调用工具测试')
+    await finishTool
+    const toolItem = emitted
+      .filter((e) => e.type === 'codex:item' && e.conversationId === toolConv.id && e.item.type === 'mcpToolCall')
+      .map((e) => (e.type === 'codex:item' ? e.item : undefined))
+      .pop()
+    check(
+      'MCP run_python 调用自动放行并执行成功（不再报 user rejected MCP tool call）',
+      mockToolRounds === 1 && toolItem !== undefined && toolItem.status === 'completed' && String(toolItem.result ?? '').includes('[python ok'),
+      (toolItem?.status ?? 'missing') + ' / ' + String(toolItem?.error ?? '')
+    )
+    check('内置 MCP 工具调用不弹审批卡片', !emitted.some((e) => e.type === 'codex:approval'))
   } finally {
     service.dispose()
     mockServer.close()
