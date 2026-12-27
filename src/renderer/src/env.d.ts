@@ -110,7 +110,7 @@ export interface GuncatApi {
     /** 在文件管理器中定位该文件 */
     reveal(conversationId: string, path: string): Promise<void>
     remove(conversationId: string, path: string): Promise<void>
-    /** 清空工作区；主进程会先弹原生确认框，用户取消时返回 cleared:false */
+    /** 清空工作区（渲染层先弹应用内确认框，确认后才调用） */
     clear(conversationId: string): Promise<{ cleared: boolean }>
     openInFolder(conversationId: string): Promise<void>
     exportZip(conversationId: string): Promise<{ saved: boolean; path?: string }>

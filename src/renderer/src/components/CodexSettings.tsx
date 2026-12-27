@@ -349,6 +349,7 @@ export function CodexSettings({
   const restartCodex = useStore((s) => s.restartCodex)
   const codexStatus = useStore((s) => s.codexStatus)
   const pushNotice = useStore((s) => s.pushNotice)
+  const confirm = useStore((s) => s.confirm)
   const autoRead = useSpeech((s) => s.autoRead)
   const setAutoRead = useSpeech((s) => s.setAutoRead)
   const themeMode = useStore((s) => s.themeMode)
@@ -579,7 +580,14 @@ export function CodexSettings({
     if (codex === null) {
       return
     }
-    if (!window.confirm('删除这个供应商方案？')) {
+    const ok = await confirm({
+      title: '删除供应商方案',
+      message: '删除这个供应商方案？',
+      confirmLabel: '删除',
+      cancelLabel: '取消',
+      danger: true
+    })
+    if (!ok) {
       return
     }
     const profiles = codex.profiles.filter((p) => p.id !== id)
@@ -606,9 +614,18 @@ export function CodexSettings({
     return apply({ ...cloneSettings(codex), ...patch })
   }
 
-  function closeSettings(): void {
-    if (dirty && !window.confirm('有未保存的供应商改动，确定关闭设置？')) {
-      return
+  async function closeSettings(): Promise<void> {
+    if (dirty) {
+      const ok = await confirm({
+        title: '关闭设置',
+        message: '有未保存的供应商改动，确定关闭设置？',
+        confirmLabel: '关闭',
+        cancelLabel: '继续编辑',
+        danger: true
+      })
+      if (!ok) {
+        return
+      }
     }
     setDirty(false)
     openSettings(false)

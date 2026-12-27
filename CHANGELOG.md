@@ -85,6 +85,10 @@
 - **命令时间线满屏 PowerShell 长路径**：`CodexThread.tsx` 新增 `simplifyShellCommand`：识别 `"...\powershell.exe" -Command '…'` / `-NoProfile -Command "…"` / `cmd /c` / `bash -lc` 等 Codex 包装形式，去掉可执行文件长路径与包装参数，只显示实际命令并带简写标签（如 `PowerShell · Get-ChildItem -Force`）；展开详情同样显示简化后的命令。render-check 增加回归。
 - **回归**：`codex-check` 57 项（新增原生模型目录字段/完整指令、全部技能与 frontmatter、沙箱 Python 运行时、复用 item id 多段流式、插话分段 4 项）；`render-check` 125 项（新增插件不再关闭、原生能力字段、完整 base_instructions、沙箱额外可写根、命令简化展示）。
 
+### 修复（9.0.0 用户反馈三：确认弹窗改为应用内）
+
+- **删除对话后输入框点不动 / 系统原生确认框**：`CodexSidebar` 删除对话、`CodexSettings` 删除供应商方案 / 未保存关闭设置原本用 `window.confirm`（Chromium 原生模态），`ipc.ts` 清空工作区用 Electron `dialog.showMessageBox`；原生模态在 Windows 上关闭后 Electron 窗口会丢焦点，需要挪动/最小化窗口才能重新点输入（且样式不跟主题）。新增应用内确认组件 `ConfirmDialog.tsx` + store 的 `confirm()` Promise 接口（Esc 取消、点遮罩取消、关闭后恢复原焦点），上述 4 处确认全部改为应用内弹窗；清空工作区的确认从主进程移到 `store.clearWorkspace` 的应用内确认后再调 IPC，主进程不再弹原生框。文件选择/保存对话框仍为系统原生选择器（属系统文件选择器，不与焦点问题相关）。
+
 ### 未验证与边界
 
 - **Codex 界面功能尚未全部接入**：本轮恢复了 Codex 引擎侧的原生能力（原生模型目录字段、完整 base_instructions、插件、全部技能、原生联网搜索、freeform apply_patch、并行工具调用、`tool_search`、实验工具、子代理/目标工具等），但 Codex 桌面端界面里的管理 / 工作流功能（代码审查、归档 / 分叉聊天、插件管理页、钩子 / Git / Worktrees / 环境面板、内置浏览器 / 电脑操控、通知与快捷键设置等）还没有接入 Guncat 界面，属于后续要继续补齐的部分。

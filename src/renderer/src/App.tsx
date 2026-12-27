@@ -17,6 +17,7 @@ import { FileManager } from './components/FileManager'
 import { TableOcrDialog } from './components/TableOcrDialog'
 import { ImageLightbox } from './components/ImageLightbox'
 import { SpeechBar } from './components/SpeechBar'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { IconFolder, IconRefresh, IconWarning } from './icons'
 
 const NOTICE_MS: Record<string, number> = { error: 3500 }
@@ -202,6 +203,7 @@ export default function App() {
       <TableOcrDialog />
       <ImageLightbox />
       <SpeechBar />
+      <ConfirmDialog />
       <Notice />
     </div>
   )

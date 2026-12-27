@@ -29,6 +29,23 @@ export interface Notice {
   at: number
 }
 
+export interface ConfirmOptions {
+  title: string
+  message: string
+  confirmLabel?: string
+  cancelLabel?: string
+  danger?: boolean
+}
+
+export interface ConfirmRequest {
+  title: string
+  message: string
+  confirmLabel: string
+  cancelLabel: string
+  danger: boolean
+  resolve: (ok: boolean) => void
+}
+
 const PREF_MODE = 'guncat_last_mode'
 
 export function modeLabel(mode: string): string {
@@ -61,6 +78,8 @@ interface State {
   stats: ConversationStatsDto | null
   artifacts: WorkArtifactsDto | null
   notice: Notice | null
+  /** 应用内确认弹窗的当前请求（ConfirmDialog 渲染；Promise 接口见 confirm） */
+  confirmRequest: ConfirmRequest | null
   settingsOpen: boolean
   workspaceOpen: boolean
   fileManagerOpen: boolean
@@ -109,6 +128,8 @@ interface State {
   openWorkspaceFolder(): Promise<void>
   pushNotice(level: Notice['level'], text: string): void
   dismissNotice(): void
+  confirm(options: ConfirmOptions): Promise<boolean>
+  answerConfirm(ok: boolean): Promise<void>
   fillDraft(text: string): void
   consumeDraft(): void
   dropFiles(paths: string[]): Promise<void>
@@ -285,6 +306,7 @@ const store = create<State>((set, get) => {
     stats: null,
     artifacts: null,
     notice: null,
+    confirmRequest: null,
     settingsOpen: false,
     workspaceOpen: true,
     fileManagerOpen: false,
@@ -659,6 +681,17 @@ const store = create<State>((set, get) => {
       if (activeId === null) {
         return
       }
+      // 应用内确认（不再用 Electron 原生 message box：系统模态关闭后窗口会丢失焦点/点击）
+      const ok = await get().confirm({
+        title: '清空工作区',
+        message: '将删除工作区中的全部文件，该操作不可恢复。确定继续吗？',
+        confirmLabel: '清空',
+        cancelLabel: '取消',
+        danger: true
+      })
+      if (!ok) {
+        return
+      }
       const result = await window.guncat.workspace.clear(activeId)
       if (result.cleared) {
         await get().loadWorkspace()
@@ -691,6 +724,34 @@ const store = create<State>((set, get) => {
 
     dismissNotice() {
       set({ notice: null })
+    },
+
+    confirm(options) {
+      const existing = get().confirmRequest
+      if (existing !== null) {
+        existing.resolve(false)
+      }
+      return new Promise<boolean>((resolve) => {
+        set({
+          confirmRequest: {
+            title: options.title,
+            message: options.message,
+            confirmLabel: options.confirmLabel ?? '确定',
+            cancelLabel: options.cancelLabel ?? '取消',
+            danger: options.danger === true,
+            resolve
+          }
+        })
+      })
+    },
+
+    async answerConfirm(ok) {
+      const current = get().confirmRequest
+      if (current === null) {
+        return
+      }
+      set({ confirmRequest: null })
+      current.resolve(ok)
     },
 
     fillDraft(text) {

@@ -29,6 +29,7 @@ export function CodexSidebar() {
   const settingsOpen = useStore((s) => s.settingsOpen)
   const runningIds = useStore((s) => s.runningIds)
   const pushNotice = useStore((s) => s.pushNotice)
+  const confirm = useStore((s) => s.confirm)
 
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -37,7 +38,14 @@ export function CodexSidebar() {
   }, [])
 
   async function removeConversation(id: string): Promise<void> {
-    if (!window.confirm('删除这个对话？对话记录会从列表里移除。')) {
+    const ok = await confirm({
+      title: '删除对话',
+      message: '删除这个对话？对话记录会从列表里移除。',
+      confirmLabel: '删除',
+      cancelLabel: '取消',
+      danger: true
+    })
+    if (!ok) {
       return
     }
     try {

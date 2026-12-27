@@ -818,6 +818,90 @@ button.cx-tl-row__head:hover {
   min-width: 0;
 }
 
+/* ===== 应用内确认弹窗（替代 window.confirm / 原生 message box） ===== */
+.cx-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.cx-confirm {
+  width: 100%;
+  max-width: 400px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.28);
+}
+
+.cx-confirm__title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.cx-confirm__message {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.cx-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cx-confirm__btn {
+  min-width: 74px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cx-confirm__btn:hover {
+  background: var(--item-hover);
+}
+
+.cx-confirm__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 500;
+}
+
+.cx-confirm__btn--primary:hover {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+.cx-confirm__btn--danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+  font-weight: 500;
+}
+
+.cx-confirm__btn--danger:hover {
+  background: var(--danger);
+  filter: brightness(1.06);
+}
+
 .cx-final-slot {
   display: flex;
   flex-direction: column;
