@@ -147,6 +147,12 @@ export interface GuncatApi {
     info(): Promise<AppInfoDto>
     /** 启动诊断：上报「React 已挂载 / 已产出首帧 / 渲染出错」 */
     reportStage(stage: RendererStage, detail?: string): Promise<void>
+    /** 外观主题：主进程同步 nativeTheme.themeSource */
+    setTheme(mode: import('@ipc/contract').ThemeModeDto): Promise<void>
+    /** 数据与存储：目录路径与占用 */
+    storageInfo(): Promise<import('@ipc/contract').StorageInfoDto>
+    /** 在系统文件管理器中打开白名单目录（data / codex / logs） */
+    openDirectory(key: import('@ipc/contract').StorageDirKey): Promise<void>
   }
   intake: {
     importPaths(

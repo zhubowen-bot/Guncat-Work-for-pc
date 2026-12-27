@@ -1,5 +1,5 @@
 // IPC 注册：把渲染进程的调用路由到 SessionManager，并把事件推回去。
-import { ipcMain, app, shell, dialog } from 'electron'
+import { ipcMain, app, shell, dialog, nativeTheme } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { INVOKE, EVENT } from '../ipc/contract'
@@ -15,6 +15,9 @@ import type {
   MultimodalConfigDto,
   PickedAttachmentDto,
   RendererStage,
+  StorageDirKey,
+  StorageInfoDto,
+  ThemeModeDto,
   WorkspaceBinaryDto,
   WorkspaceInfoDto,
   WorkAnswerRequest,
@@ -25,7 +28,7 @@ import { AskUserBridge, AskAnswer } from '@core/service/AskUserBridge'
 import { transcribeAudio } from './asr'
 import { getMainWindow, markRendererAlive } from './window'
 import { bootLog, bootMark } from './bootlog'
-import { getDataRoot, resourcesDir, makeTempDir } from '@core/platform/appPaths'
+import { getDataRoot, logsDir, resourcesDir, makeTempDir } from '@core/platform/appPaths'
 import { image } from '@core/platform/kit/ImageKit'
 import { TableOcrService, TableOcrImage } from '@core/service/TableOcrService'
 import { MultimodalConfig } from '@core/model/MultimodalConfig'
@@ -612,6 +615,56 @@ export function registerIpcHandlers(session: SessionManager): void {
     }
   })
 
+  // ===== 外观主题与数据存储（设置 → 外观 / 数据与存储） =====
+  // 主题走 Electron 的 nativeTheme.themeSource：它会同步影响渲染进程的
+  // prefers-color-scheme（styles.css 的整套暗色令牌、代码高亮与热力图都挂在这条媒体查询上），
+  // 不需要在界面里再维护一份 data-theme 覆盖。
+  ipcMain.handle(INVOKE.appSetTheme, async (_e, mode: ThemeModeDto): Promise<void> => {
+    const next: ThemeModeDto = mode === 'light' || mode === 'dark' ? mode : 'system'
+    nativeTheme.themeSource = next
+    const window = getMainWindow()
+    if (window !== null && !window.isDestroyed()) {
+      try {
+        // 窗口底色跟着主题走，避免启动/切换时闪一下白底
+        window.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#151515' : '#ffffff')
+      } catch {
+        // 非标准窗口（测试替身等）没有该方法时忽略
+      }
+    }
+  })
+
+  ipcMain.handle(INVOKE.appStorageInfo, async (): Promise<StorageInfoDto> => {
+    const root: string = getDataRoot()
+    const codexHome: string = path.join(root, 'codex')
+    const logs: string = logsDir()
+    return {
+      dataRoot: root,
+      codexHome,
+      logsDir: logs,
+      dataBytes: dirBytes(root),
+      codexHomeBytes: dirBytes(codexHome),
+      logsBytes: dirBytes(logs)
+    }
+  })
+
+  ipcMain.handle(INVOKE.appOpenDirectory, async (_e, key: StorageDirKey): Promise<void> => {
+    const root: string = getDataRoot()
+    const targets: Record<StorageDirKey, string> = {
+      data: root,
+      codex: path.join(root, 'codex'),
+      logs: logsDir()
+    }
+    const target = targets[key]
+    if (target === undefined) {
+      throw new Error('未知目录：' + String(key))
+    }
+    fs.mkdirSync(target, { recursive: true })
+    const error: string = await shell.openPath(target)
+    if (error !== '') {
+      throw new Error('系统未能打开目录：' + error)
+    }
+  })
+
   // ===== 启动诊断：渲染进程自报走到了哪一步 =====
   //
   // 为什么非要有这条：主进程能自己观察到的最后一站是「页面加载完成」。
@@ -643,6 +696,33 @@ export function registerIpcHandlers(session: SessionManager): void {
 
 /** 同一步骤只记一次（React 严格模式下 effect 会跑两遍，重复会把日志刷满） */
 const reportedStages = new Set<string>()
+
+/** 递归统计目录占用字节数（忽略读不到的条目；符号链接按文件处理但不跟随目录） */
+function dirBytes(dir: string): number {
+  let total = 0
+  const walk = (current: string): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const full: string = path.join(current, entry.name)
+      if (entry.isDirectory()) {
+        walk(full)
+      } else if (entry.isFile()) {
+        try {
+          total += fs.statSync(full).size
+        } catch {
+          // 单个文件读不到不影响整体统计
+        }
+      }
+    }
+  }
+  walk(dir)
+  return total
+}
 
 /**
  * 把工作区相对路径解析成绝对路径, 并做越界校验。

@@ -38,10 +38,15 @@
 
 ### 主界面与设置重做（Codex 风格）
 
-- **主界面**：新侧栏（品牌 + 交互/工作模式切换 + 新对话 + 会话列表（删除/当前高亮）+ 表格识别/文件管理/用量与成本/设置入口）；顶栏（标题 + 模式标签 + 供应商 + 工作区开关 + Codex 状态错误条）；对话流（用户气泡、推理折叠「思考过程」、时间线卡片：运行命令/修改文件（diff）/工具调用/联网搜索/计划/出错、打字指示、复制/AI 生成角标、空态建议、审批卡片）；输入区（图片附件、模型下拉、推理强度、审批策略、联网开关、能力调度档位、发送/停止、运行中插话）。
-- **设置页**：分类为 引擎（供应商与模型 / 高级参数与安全 / 个性化指令 / 能力调度）、工具（表格识别 / 语音 / AI生成标识）、关于（Codex 引擎状态与路径 / 更新日志 / 合规与许可）；展示内置 codex 版本、运行状态、可执行文件与 CODEX_HOME 路径，可重启引擎。
+- **主界面（黑白单色版）**：新侧栏（品牌 + 交互/工作模式切换 + 新对话 + 会话列表（删除/当前高亮）+ 表格识别/文件管理/用量与成本/设置入口）；顶栏（标题 + 模式文字 + 供应商 + 工作区开关 + Codex 状态错误条）；对话流（中性浅灰用户气泡、推理折叠「思考过程」、无边框工具时间线：顶行汇总「已编辑 N 个文件 已运行 M 条命令」可折叠，下面是左侧细竖线 + 小图标 + 灰色文字的行，点击展开 diff / 命令输出 / 工具参数，另有计划块与纯文字错误行、打字指示、复制/AI 生成角标、空态建议、审批卡片）；输入区（图片附件、模型下拉、推理强度、审批策略、联网开关、能力调度档位、发送/停止、运行中插话）。**全站强调色改为黑白单色**（浅色主题黑 / 暗色主题白，`--accent-contrast` 承载反色文字）；去掉蓝色系与零散灰底胶囊：删除侧栏 CODEX 徽标，交互/工作模式标签与「新对话」均为朴素文字，输入区控件不再套灰底胶囊，图标只保留线条本身、不套方框/灰底；用量热力图改为中性灰阶。
+- **设置页（参考桌面端 Codex 设置）**：左侧分类栏（顶部「返回应用」，纯白内容区居中限宽、留白充足），分为 通用（**外观**：跟随系统 / 浅色 / 深色，走 Electron `nativeTheme.themeSource` 并记在 localStorage；**数据与存储**：数据目录 / CODEX_HOME / 日志目录的路径与占用，可打开目录或刷新）、引擎（供应商与模型 / 高级参数与安全 / 个性化指令 / 能力调度）、工具（表格识别 / 语音 / AI生成标识）、关于（**关于 Guncat Work**：版本信息与快捷入口 / Codex 引擎状态与路径 / 更新日志 / 合规与许可）；分区之间用细分隔线，无蓝底选中态与蓝框卡片。修复供应商编辑器字段区没套 `settings-card__body` 导致输入框贴卡片左边、右侧「显示」被截断，以及卡片头未左右对齐的排版问题。新增 IPC：`app:setTheme`、`app:storageInfo`、`app:openDirectory`（contract / main / preload / env.d.ts 四处齐全，ipc-check 有回归）。
 - **移除的旧渲染组件**：Composer / Sidebar / Timeline / MessageView / SettingsPage / PersonalInstructionsPanel / DeepSeekGuidePanel / AttachmentBar / MentionPopup / WorkArtifactsCard / AskUserCard / EmptyState 等旧界面实现删除，由新组件替代。
-- **回归脚本**：`scripts/render-check.mjs` 重写为 72 项新界面 SSR 与 Codex 纯逻辑断言（`scripts/render-entry.tsx` 重写）；`store.ts` 改用带 SSR 快照的 `useSyncExternalStore` 包装，便于无头渲染。request 文档/设置导航/表格识别等旧核心回归（guard-corpus 43、run-smoke 268、usage-check 68、ipc-check 576、startup-check 150）保持通过。
+- **回归脚本**：`scripts/render-check.mjs` 重写为 84 项新界面 SSR 与 Codex 纯逻辑断言（`scripts/render-entry.tsx` 重写；含黑白单色令牌、去图标底框、新增设置页 3 个页签等断言）；`scripts/codex-check.ts` 新增「MCP run_python 自动放行并执行成功、不弹审批卡片」回归（共 32 项）；`scripts/ipc-check.mjs` 新增 `app:setTheme` / `app:storageInfo` / `app:openDirectory` 回归（共 581 项）；`store.ts` 改用带 SSR 快照的 `useSyncExternalStore` 包装，便于无头渲染。request 文档/设置导航/表格识别等旧核心回归（guard-corpus 43、run-smoke 268、usage-check 68、startup-check 150）保持通过。
+
+### 修复（9.0.0 交付前）
+
+- **run_python 被 Codex 当成「用户拒绝」**：Codex 0.180 在调用 MCP 工具前会发 `mcpServer/elicitation/request`（`mode=form`、`_meta.codex_approval_kind="mcp_tool_call"`，消息形如 `Allow the guncat MCP server to run tool "run_python"?`）等客户端批准；旧客户端不认识该方法，落到 `-32601` 错误兜底，Codex 把错误判成用户拒绝 → 时间线显示 `失败` / `user rejected MCP tool call`，Python 根本没有执行。修复：在线程 config 里为内置 MCP 服务设置 `mcp_servers.guncat.default_tools_approval_mode = "approve"`（与 8.0 行为一致，run_python 直接放行不弹审批），并在 `CodexService.onServerRequest` 里对 `mcpServer/elicitation/request` 兜底应答（内置 guncat 放行，其余明确 decline 而不是报错）。实测随包 codex.exe + 本地模拟 Responses API 可正常返回 `[python ok · 0.14s] 2`。
+- **安装包不再默认申请管理员权限**：`installer/app.manifest` 由 `asInvoker` 改回 `requireAdministrator`，双击安装包时 Windows 直接弹 UAC；旧做法（`asInvoker` + 程序内 `runas` 自己拉起）在开启「管理员保护」的系统上会被拦掉，只能右键「以管理员身份运行」。`--ui-only --shots` 的开发截图产物由构建脚本换成临时 `asInvoker` 清单，避免截图流程被 UAC 拦住；卸载程序同样随清单申请管理员权限。
 
 ### 未验证与边界
 

@@ -245,7 +245,7 @@ export function createMainWindow(): BrowserWindow {
     // 立刻显示：可见性不依赖渲染进程是否加载成功
     show: true,
     autoHideMenuBar: true,
-    backgroundColor: '#f5f5f7',
+    backgroundColor: '#ffffff',
     // 兼容模式下注明，免得用户以为界面卡顿是程序本身的问题（其实是软件渲染）
     title: compatMode ? 'Guncat Work（兼容模式）' : 'Guncat Work',
     icon: resolveIcon(),

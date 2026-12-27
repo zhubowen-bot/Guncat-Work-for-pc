@@ -1,78 +1,81 @@
-/* 视觉令牌对齐鸿蒙原版 entry/src/main/resources/base/element/color.json
-   （sidebar_fill / sidebar_item_active / brand / brand_light / ai_msg /
-    user_msg / text_primary / text_secondary / text_tertiary / border / divider）。
+/* 视觉令牌（9.0 起为黑白单色系：强调色 = 浅色主题黑 / 暗色主题白，
+   选中态用中性灰底；不再使用品牌蓝）。
    变量名沿用原来的 --bg / --bg-elevated / --accent … 以免 guncat-ui.css 失效。 */
 :root {
   --bg: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-sunken: #f5f6f7;
-  --sidebar-fill: #f9fafb;
-  --item-active: #ebeef2;
-  --item-hover: #f1f3f5;
-  --border: rgba(0, 0, 0, 0.1);
-  --divider: rgba(0, 0, 0, 0.06);
-  --text: #0f1115;
-  --text-muted: #61666b;
-  --text-faint: #81858c;
-  /* 四级文字色（原版 text_quaternary）：用于工具行的 2×2 分隔点这类极轻的装饰 */
-  --text-quaternary: #adb2b8;
-  /* 提示条底色（原版 color.json 的 toast_bg） */
-  --toast-bg: #353638;
-  --accent: #4176e6;
-  --accent-soft: #e4edfd;
-  --ai-msg: #edf3fe;
-  --user-msg: #4176e6;
+  --bg-sunken: #f6f6f6;
+  --sidebar-fill: #fafafa;
+  --item-active: #ececec;
+  --item-hover: #f3f3f3;
+  --border: rgba(0, 0, 0, 0.12);
+  --divider: rgba(0, 0, 0, 0.07);
+  --text: #111111;
+  --text-muted: #5c5c5c;
+  --text-faint: #8a8a8a;
+  /* 四级文字色：用于工具行的 2×2 分隔点这类极轻的装饰 */
+  --text-quaternary: #b5b5b5;
+  /* 提示条底色 */
+  --toast-bg: #222222;
+  --accent: #111111;
+  --accent-soft: #f0f0f0;
+  /* 落在 --accent 底色上的文字/图标（暗色主题 --accent 变白，这里必须跟着反转） */
+  --accent-contrast: #ffffff;
+  --ai-msg: #f4f4f4;
+  --user-msg: #f0f0f0;
   /* 正文栏（对话、输入栏、提示行共用）的最大宽度。
      原版是手机窄屏口径的 800，桌面上会在两侧留下两条很宽的空白（用户明确要求铺开）。
      这里放开到 1440 并跟着窗口走 —— 超宽屏时仍有个上限，不至于一行拉到看不下去。 */
   --content-max: min(1440px, 100%);
-  --danger: #ec1313;
+  --danger: #d92d20;
   --warn: #b6791f;
-  --ok: #22c55e;
-  /* 解析失败的附件卡底色：原版 ChatPage 的 #FBE5E5（浅红）。
-     暗色主题下这个底色太亮，改由下面那条 @media 覆盖。 */
+  --ok: #22a55e;
+  /* 解析失败的附件卡底色：暗色主题下改由下面那条 @media 覆盖。 */
   --attachment-error-bg: #fbe5e5;
-  --code-bg: #f9fafb;
-  /* diff 卡片与代码块要用的令牌：取自原版 color.json 的 diff_add / diff_del / code_text */
-  --diff-add: #22c55e;
-  --diff-del: #ec1313;
-  --code-text: #0f1115;
+  --code-bg: #f7f7f7;
+  /* diff 卡片与代码块要用的令牌 */
+  --diff-add: #22a55e;
+  --diff-del: #d92d20;
+  --code-text: #111111;
   --font-mono: 'Cascadia Mono', 'Consolas', 'Menlo', 'DejaVu Sans Mono', monospace;
   --radius: 12px;
   --radius-sm: 8px;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.05);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
 }
 
+/* 主题切换：主进程用 nativeTheme.themeSource 控制 prefers-color-scheme
+   （设置「外观」：跟随系统 / 浅色 / 深色），所以下面这条暗色规则不用改。 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151517;
-    --bg-elevated: #232324;
-    --bg-sunken: #2c2c2e;
-    --sidebar-fill: #1b1b1c;
-    --item-active: #43454a;
-    --item-hover: #2c2c2e;
-    --border: rgba(255, 255, 255, 0.12);
-    --divider: rgba(255, 255, 255, 0.06);
-    --text: #f9fafb;
-    --text-muted: #cfd3d6;
-    --text-faint: #adb2b8;
-    --text-quaternary: #81858c;
-    --toast-bg: #43454a;
-    --accent: #5686fe;
-    --accent-soft: #34415b;
-    --ai-msg: #2c2c2e;
-    --user-msg: #5686fe;
+    --bg: #151515;
+    --bg-elevated: #1e1e1e;
+    --bg-sunken: #262626;
+    --sidebar-fill: #191919;
+    --item-active: #343434;
+    --item-hover: #282828;
+    --border: rgba(255, 255, 255, 0.14);
+    --divider: rgba(255, 255, 255, 0.08);
+    --text: #f5f5f5;
+    --text-muted: #cfcfcf;
+    --text-faint: #a6a6a6;
+    --text-quaternary: #7a7a7a;
+    --toast-bg: #444444;
+    --accent: #f2f2f2;
+    --accent-soft: #2e2e2e;
+    --accent-contrast: #111111;
+    --ai-msg: #2c2c2c;
+    --user-msg: #2c2c2c;
     --danger: #f25a5a;
     --warn: #d9a441;
     --ok: #22c55e;
     /* 暗色下的「解析失败」卡底色：#FBE5E5 会把整条预览带照成白块，
        换成同色系压暗的一档（原版没有暗色主题，这是桌面端必须自己定的那一步）。 */
     --attachment-error-bg: #3a2323;
-    --code-bg: #1b1b1c;
+    --code-bg: #1c1c1c;
     --diff-add: #4ed17e;
     --diff-del: #f25a5a;
-    --code-text: #e5e9f0;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
+    --code-text: #ececec;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
   }
 }
 
@@ -541,7 +544,7 @@ select {
 .btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-weight: 500;
 }
 
@@ -2490,7 +2493,7 @@ select {
 /* 录音中：品牌色圆底 + 白图标（原版 buildVoiceButton 用 brand，不是危险色 ——
    录音不是破坏性操作） */
 .composer__mic[data-recording='true'] {
-  color: #fff;
+  color: var(--accent-contrast);
   background: var(--accent);
   border-color: var(--accent);
   animation: mic-pulse 1.2s ease-in-out infinite;
@@ -2504,11 +2507,10 @@ select {
   padding: 0 16px;
   border-radius: 21px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-weight: 500;
   flex: none;
   margin-bottom: 2px;
-  box-shadow: 0 2px 8px rgba(65, 118, 230, 0.28);
 }
 
 .composer__send:disabled {
@@ -3422,94 +3424,58 @@ select {
 
 /* ===== 设置页 ===== */
 
-/* 设置页是独立页面：铺满窗口、左侧分类导航、右侧单块内容。
-   不再用弹窗 + 折叠栏把所有配置挤在一列里。 */
+/* 设置页是独立页面（参考桌面端 Codex 设置）：左侧分类栏（顶部「返回应用」）+ 右侧居中限宽的内容列。
+   背景用纯白（--bg），不再满屏灰底 + 层层卡片；选中态用中性灰底（不再用蓝色）。 */
 .settings-page {
   position: fixed;
   inset: 0;
   z-index: 55;
   display: flex;
-  flex-direction: column;
   min-height: 0;
-  background: var(--bg-sunken);
+  background: var(--bg);
   color: var(--text);
 }
 
-.settings-page__head {
+.settings-side {
+  width: 248px;
   flex: none;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--divider);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 14px 24px;
+  background: var(--sidebar-fill);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-/* 标题栏和下方两栏共用同一条宽度基准：超宽屏时标题不会贴在窗口最左边 */
-.settings-page__headinner {
-  width: 100%;
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 15px 32px;
+/* 返回应用：朴素一行（箭头 + 文字），无底色 */
+.settings-side__back {
   display: flex;
   align-items: center;
-  gap: 14px;
-}
-
-/* 返回键：普通线性图标，没有任何底块；尺寸与标题字号相称 */
-.settings-page__back {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
   border-radius: 8px;
-  background: transparent;
+  font-size: 13.5px;
   color: var(--text-muted);
-  transition: color 0.12s;
+  text-align: left;
+  transition: color 0.12s, background 0.12s;
 }
 
-.settings-page__back:hover {
+.settings-side__back:hover {
   color: var(--text);
+  background: var(--item-hover);
 }
 
-.settings-page__back:focus-visible {
+.settings-side__back:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.settings-page__brandcopy {
-  min-width: 0;
-}
-
-.settings-page__brandcopy h1 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.settings-page__brandcopy p {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--text-faint);
-}
-
-.settings-page__body {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 24px 32px 0;
-  display: flex;
-  gap: 32px;
-}
-
 .settings-nav {
-  width: 232px;
-  flex: none;
-  overflow-y: auto;
-  padding: 2px 0 24px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 24px;
 }
 
 .settings-nav__group {
@@ -3519,14 +3485,14 @@ select {
 }
 
 .settings-nav__group + .settings-nav__group {
-  margin-top: 20px;
+  margin-top: 22px;
 }
 
 .settings-nav__label {
-  padding: 0 12px 8px;
+  padding: 0 10px 6px;
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   color: var(--text-faint);
 }
 
@@ -3534,11 +3500,11 @@ select {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 9px 12px;
-  border-radius: 9px;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
   text-align: left;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.4;
   color: var(--text-muted);
   transition: background 0.12s, color 0.12s;
@@ -3551,91 +3517,103 @@ select {
 
 .settings-nav__item[data-active='true'],
 .settings-nav__item[data-active='true']:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--item-active);
+  color: var(--text);
   font-weight: 500;
 }
 
 .settings-nav__icon {
-  width: 20px;
+  width: 18px;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.settings-page__content {
+.settings-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
-  padding: 2px 4px 40px 0;
+  padding: 46px 48px 96px;
 }
 
 .settings-content {
   width: 100%;
-  max-width: 1080px;
+  max-width: 760px;
   margin: 0 auto;
 }
 
 .settings-content__head {
-  margin: 0 0 20px;
-  padding: 0 2px;
+  margin: 0 0 28px;
+  padding: 0;
 }
 
 .settings-content__head h2 {
   margin: 0;
-  font-size: 20px;
-  line-height: 1.35;
+  font-size: 26px;
+  line-height: 1.3;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .settings-content__head p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
+  max-width: 640px;
   font-size: 13.5px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--text-faint);
 }
 
-/* 卡片之间、卡片与说明之间统一留 16px，右侧内容不靠折叠栏分段 */
+/* 分段之间留 28px，每段顶部一条细分隔线（参考桌面端 Codex 设置的分区层次） */
 .settings-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 28px;
 }
 
 .settings-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--divider);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-  overflow: hidden;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  padding-top: 22px;
 }
 
 .settings-card__head {
-  padding: 18px 22px 0;
+  padding: 0 0 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-card__head > div {
+  min-width: 0;
 }
 
 .settings-card__title {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 14.5px;
+  line-height: 1.45;
   font-weight: 600;
 }
 
 .settings-card__desc {
   margin: 4px 0 0;
   font-size: 12.5px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--text-faint);
 }
 
 .settings-card__body {
-  padding: 16px 22px 20px;
+  padding: 0;
 }
 
 .settings-card__body--plain {
-  padding: 20px 22px;
+  padding: 0;
 }
 
 /* 设置页内的表单控件比通用弹窗略高一点，点击目标更明确 */
@@ -3652,7 +3630,7 @@ select {
   margin-bottom: 7px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--text);
 }
 
 .settings-form .field input,
@@ -3661,9 +3639,9 @@ select {
   width: 100%;
   min-height: 38px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--bg-sunken);
+  background: var(--bg);
   outline: none;
   font-size: 14px;
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
@@ -3682,8 +3660,8 @@ select {
 .settings-form .field input:focus,
 .settings-form .field select:focus,
 .settings-form .field textarea:focus {
-  border-color: var(--accent);
-  background: var(--bg-elevated);
+  border-color: var(--text-muted);
+  background: var(--bg);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
@@ -4416,7 +4394,7 @@ select {
   border-radius: 10px;
   border: 0;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -4429,11 +4407,11 @@ select {
 /* ===== 用量与成本页 ===== */
 
 .usage-page {
-  --heat-0: #eef1f4;
-  --heat-1: #dbe7fb;
-  --heat-2: #b3cef7;
-  --heat-3: #7ea9ef;
-  --heat-4: #4176e6;
+  --heat-0: #f0f0f0;
+  --heat-1: #d9d9d9;
+  --heat-2: #b5b5b5;
+  --heat-3: #7f7f7f;
+  --heat-4: #3a3a3a;
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -4463,11 +4441,11 @@ select {
 
 @media (prefers-color-scheme: dark) {
   .usage-page {
-    --heat-0: #2a2a2d;
-    --heat-1: #2b3850;
-    --heat-2: #344b74;
-    --heat-3: #41679f;
-    --heat-4: #6b9cff;
+    --heat-0: #2a2a2a;
+    --heat-1: #3d3d3d;
+    --heat-2: #5a5a5a;
+    --heat-3: #7c7c7c;
+    --heat-4: #b0b0b0;
   }
 
   .usage-heatmap-card[data-metric='tokens'] {

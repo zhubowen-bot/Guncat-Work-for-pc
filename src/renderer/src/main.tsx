@@ -10,6 +10,13 @@ import './settings-pages.css'
 // 9.0 Codex 风格新界面（cx- 前缀）
 import './codex.css'
 import { reportStage, describeError } from './bootReport'
+import { applyThemeMode, readThemeMode } from './theme'
+
+// 启动时先恢复上次选的外观主题（设置 → 外观），再挂载界面。
+// 主进程收到 app:setTheme 后同步 nativeTheme.themeSource，暗色规则随 prefers-color-scheme 生效。
+if (typeof window.guncat !== 'undefined') {
+  applyThemeMode(readThemeMode())
+}
 
 // 启动诊断的第一层：脚本级异常。
 // 模块顶层抛错、脚本被 CSP 拦掉、import 失败这类问题会先落到这里；

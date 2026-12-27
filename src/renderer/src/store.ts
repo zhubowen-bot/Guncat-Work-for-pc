@@ -6,6 +6,7 @@
 import { create } from 'zustand'
 import { useSyncExternalStore } from 'react'
 import { useSpeech } from './speech/speechStore'
+import { applyThemeMode, normalizeThemeMode, readThemeMode, type ThemeMode } from './theme'
 import type {
   AgentMode,
   AppSettingsDto,
@@ -66,6 +67,8 @@ interface State {
   workspacePreview: { conversationId: string; path: string } | null
   scrollFreezeUntil: number
   pendingDraft: { text: string; at: number } | null
+  /** 外观主题（设置 → 外观） */
+  themeMode: ThemeMode
 
   init(): Promise<void>
   reloadSummaries(): Promise<void>
@@ -83,6 +86,7 @@ interface State {
   closeWorkspaceFile(): void
   freezeAutoScroll(ms: number): void
   reloadSettings(): Promise<void>
+  setThemeMode(mode: ThemeMode): void
   saveCodexSettings(dto: Partial<CodexSettingsDto>): Promise<CodexSettingsDto | null>
   restartCodex(): Promise<void>
   send(text: string, imagePaths?: string[]): Promise<void>
@@ -274,6 +278,7 @@ const store = create<State>((set, get) => {
     workspacePreview: null,
     scrollFreezeUntil: 0,
     pendingDraft: null,
+    themeMode: readThemeMode(),
 
     async init() {
       window.guncat.onEvent((event: GuncatEvent) => {
@@ -443,6 +448,12 @@ const store = create<State>((set, get) => {
     async reloadSettings() {
       const settings = await window.guncat.settings.load()
       set({ settings })
+    },
+
+    setThemeMode(mode) {
+      const next = normalizeThemeMode(mode)
+      applyThemeMode(next)
+      set({ themeMode: next })
     },
 
     async saveCodexSettings(dto) {

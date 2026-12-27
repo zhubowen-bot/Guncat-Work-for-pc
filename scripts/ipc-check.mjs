@@ -23,7 +23,7 @@ fs.writeFileSync(
 export { SessionManager } from '@main/session/SessionManager'
 export { collectFileArgs } from '@main/intake'
 export { resolveTranscriptionUrl, loadAsrConfig, transcribeAudio } from '@main/asr'
-export { __invoke, __channels, __events, __calls, __setOpenDialog, __setMessageBox, __setSafeStorage, safeStorage as stubSafeStorage, __reset } from 'electron'
+export { __invoke, __channels, __events, __calls, __setOpenDialog, __setMessageBox, __setSafeStorage, safeStorage as stubSafeStorage, __reset, nativeTheme as stubNativeTheme } from 'electron'
 export { initAppPaths, clearTempDir } from '@core/platform/appPaths'
 export { LocalWebSearch, SearchEngineSettings } from '@core/service/LocalWebSearch'
 export { ContextBudget } from '@core/common/ContextBudget'
@@ -180,6 +180,9 @@ const required = [
   'fileManager:reveal',
   'app:info',
   'app:rendererStage',
+  'app:setTheme',
+  'app:storageInfo',
+  'app:openDirectory',
   'settings:saveString',
   'settings:searchEngines',
   'settings:selectApiProfile',
@@ -210,6 +213,35 @@ check('preload 用到的通道全部已注册', missing.length === 0, missing.le
 // --- 应用信息 ---
 const info = await inv('app:info')
 check('app:info 返回版本与路径', info.version !== undefined && info.dataRoot === dataRoot, `version=${info.version}`)
+
+// --- 外观主题与数据存储（设置 → 外观 / 数据与存储） ---
+await inv('app:setTheme', 'dark')
+check('app:setTheme 写入 nativeTheme.themeSource', mod.stubNativeTheme.themeSource === 'dark')
+await inv('app:setTheme', 'nonsense')
+check('app:setTheme 非法值回退 system', mod.stubNativeTheme.themeSource === 'system')
+fs.mkdirSync(path.join(dataRoot, 'codex'), { recursive: true })
+fs.writeFileSync(path.join(dataRoot, 'codex', 'config.toml'), 'model_provider = "guncat"\n')
+const storage = await inv('app:storageInfo')
+check(
+  'app:storageInfo 返回数据目录 / CODEX_HOME / 日志目录与占用',
+  storage.dataRoot === dataRoot &&
+    storage.codexHome === path.join(dataRoot, 'codex') &&
+    storage.logsDir !== '' &&
+    storage.codexHomeBytes >= 20 &&
+    storage.dataBytes >= storage.codexHomeBytes
+)
+await inv('app:openDirectory', 'codex')
+check(
+  'app:openDirectory 打开白名单目录',
+  mod.__calls().some((c) => c.fn === 'shell.openPath' && c.args[0] === path.join(dataRoot, 'codex'))
+)
+let openDirErr = ''
+try {
+  await inv('app:openDirectory', 'nope')
+} catch (e) {
+  openDirErr = String(e && e.message ? e.message : e)
+}
+check('app:openDirectory 拒绝白名单外的键', openDirErr.includes('未知目录'))
 
 
 

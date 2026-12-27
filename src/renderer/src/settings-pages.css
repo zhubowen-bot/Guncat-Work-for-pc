@@ -866,3 +866,164 @@
   line-height: 1.65;
   color: var(--text-muted);
 }
+
+/* ===== 9.0 设置页黑白单色版：新增分组与页面 ===== */
+
+/* 更新日志 / 合规与许可的长文块仍是成块卡片（.settings-card 在 9.0 设置页里默认是无外壳的分区） */
+.settings-release .settings-card,
+.settings-legal .settings-card {
+  background: var(--bg);
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* 外观：主题模式三选一 */
+.settings-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--divider);
+  background: transparent;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.settings-choice:hover {
+  border-color: var(--border);
+  background: var(--bg-sunken);
+}
+
+.settings-choice[data-active='true'] {
+  border-color: var(--border);
+  background: var(--bg-sunken);
+}
+
+.settings-choice__radio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--accent-contrast);
+  flex: none;
+}
+
+.settings-choice[data-active='true'] .settings-choice__radio {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.settings-choice__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-choice__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-choice__desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-faint);
+}
+
+/* 数据与存储：三行目录（标签 + 路径 + 占用 + 打开目录） */
+.settings-storage {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-storage__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.settings-storage__row:last-child {
+  border-bottom: none;
+}
+
+.settings-storage__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-storage__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.settings-storage__path {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.settings-storage__meta {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.settings-storage__row .btn {
+  flex: none;
+}
+
+/* 关于 Guncat Work */
+.settings-about__hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 22px;
+}
+
+.settings-about__logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.settings-about__name {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.settings-about__tagline {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.settings-about__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 16px;
+}

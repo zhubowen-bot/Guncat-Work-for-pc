@@ -153,6 +153,12 @@ export const INVOKE = {
    * 有没有真的产出帧）主进程完全看不见 —— 白屏恰恰发生在那段盲区里。
    */
   appRendererStage: 'app:rendererStage',
+  /** 外观主题（设置 → 外观）：'system' | 'light' | 'dark'；主进程同步 nativeTheme.themeSource */
+  appSetTheme: 'app:setTheme',
+  /** 数据与存储（设置 → 数据与存储）：数据目录 / CODEX_HOME / 日志目录的路径与占用 */
+  appStorageInfo: 'app:storageInfo',
+  /** 在系统文件管理器中打开上述目录（白名单键：data / codex / logs） */
+  appOpenDirectory: 'app:openDirectory',
 
   /** 端侧增强：文件收件（拖拽 / 系统「打开方式」/ 命令行参数） */
   intakeImport: 'intake:import',
@@ -994,4 +1000,21 @@ export interface AppInfoDto {
   resourcesRoot: string
   platform: string
   electron: string
+}
+
+/** 外观主题模式（设置 → 外观） */
+export type ThemeModeDto = 'system' | 'light' | 'dark'
+
+/** 数据与存储页里可以打开的目录（app:openDirectory 的白名单键） */
+export type StorageDirKey = 'data' | 'codex' | 'logs'
+
+/** 数据与存储页的目录路径与占用（字节） */
+export interface StorageInfoDto {
+  dataRoot: string
+  codexHome: string
+  logsDir: string
+  /** 整个数据目录占用（含 CODEX_HOME 与工作区） */
+  dataBytes: number
+  codexHomeBytes: number
+  logsBytes: number
 }

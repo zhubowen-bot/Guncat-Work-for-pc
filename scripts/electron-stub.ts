@@ -287,6 +287,12 @@ export const shell = {
   }
 }
 
+/** 原生主题替身：app:setTheme 会写 themeSource，验证时据此断言 */
+export const nativeTheme = {
+  themeSource: 'system',
+  shouldUseDarkColors: false
+}
+
 /** 菜单栏替身：记下被设成应用菜单的那份模板，验证时用来断言不是 Electron 的默认菜单 */
 let applicationMenuTemplate: unknown[] | null = null
 

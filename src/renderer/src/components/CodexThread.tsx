@@ -1,5 +1,8 @@
-// Codex 风格对话流：用户气泡、助手最终答复、推理折叠、命令/文件改动/工具/联网/计划时间线卡片与审批卡片。
+// Codex 风格对话流：用户气泡、助手最终答复、推理折叠与工具时间线（无卡片边框、无图标底框）。
+// 工具时间线参考桌面端 Codex：顶部一行汇总「已编辑 N 个文件 已运行 M 条命令」（可折叠），
+// 下面是左侧细竖线 + 小图标 + 灰色文字的列表；点击某一行才展开详情块（diff / 输出）。
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { CodexItemDto, MessageDto } from '@ipc/contract'
 import { GuncatUiParts } from '@core/common/GuncatUiParts'
 import { GuncatUiTrailer } from '@core/common/GuncatUiRuntime'
@@ -13,7 +16,7 @@ import {
   IconChevronDown,
   IconCode,
   IconCopy,
-  IconFile,
+  IconEdit,
   IconGlobe,
   IconList,
   IconSearch,
@@ -22,19 +25,22 @@ import {
 
 const HIDDEN_ITEM_TYPES = new Set(['reasoning', 'agentMessage', 'userMessage', 'functionCallOutput', 'hookPrompt'])
 
-function statusLabel(status: string | undefined): string {
-  switch (status) {
-    case 'inProgress':
-      return '执行中…'
-    case 'completed':
-      return '完成'
-    case 'failed':
-      return '失败'
-    case 'declined':
-      return '已拒绝'
-    default:
-      return ''
+function firstLine(text: string | undefined, max = 120): string {
+  const line = (text ?? '').split(/\r?\n/)[0].trim()
+  return line.length > max ? line.slice(0, max) + '…' : line
+}
+
+function diffStats(diff: string | undefined): { add: number; del: number } {
+  let add = 0
+  let del = 0
+  for (const line of (diff ?? '').split(/\r?\n/)) {
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      add++
+    } else if (line.startsWith('-') && !line.startsWith('---')) {
+      del++
+    }
   }
+  return { add, del }
 }
 
 function DiffBlock({ diff }: { diff: string }) {
@@ -61,195 +67,272 @@ function DiffBlock({ diff }: { diff: string }) {
   )
 }
 
-export function CodexItemCard({ item }: { item: CodexItemDto }) {
-  const [open, setOpen] = useState(item.type === 'commandExecution' && item.status === 'inProgress')
+function durationText(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || ms < 0) {
+    return ''
+  }
+  if (ms < 1000) {
+    return `${ms}ms`
+  }
+  const seconds = ms / 1000
+  return seconds >= 10 ? `${Math.round(seconds)}s` : `${seconds.toFixed(1)}s`
+}
 
+interface TimelineRowProps {
+  icon: ReactNode
+  text: ReactNode
+  note?: string
+  status?: string
+  expandable: boolean
+  children?: ReactNode
+}
+
+function TimelineRow({ icon, text, note, status, expandable, children }: TimelineRowProps) {
+  const [open, setOpen] = useState(false)
+  const head = (
+    <>
+      <span className="cx-tl-row__icon">{icon}</span>
+      <span className="cx-tl-row__text">{text}</span>
+      {note !== undefined && note !== '' ? <span className="cx-tl-row__note">{note}</span> : null}
+      {expandable ? (
+        <span className="cx-tl-row__chevron" data-open={open}>
+          <IconChevronDown size={13} />
+        </span>
+      ) : null}
+    </>
+  )
+  return (
+    <div className="cx-tl-row" data-status={status}>
+      {expandable ? (
+        <button type="button" className="cx-tl-row__head" onClick={() => setOpen((v) => !v)}>
+          {head}
+        </button>
+      ) : (
+        <div className="cx-tl-row__head">{head}</div>
+      )}
+      {expandable && open ? <div className="cx-tl-row__body">{children}</div> : null}
+    </div>
+  )
+}
+
+/** 单条时间线（命令 / 文件改动 / 工具调用 / 联网搜索 / 其它） */
+export function CodexItemCard({ item }: { item: CodexItemDto }) {
   if (HIDDEN_ITEM_TYPES.has(item.type)) {
     return null
   }
 
-  if (item.type === 'commandExecution') {
-    const status = statusLabel(item.status)
-    const firstLine = (item.command ?? '').split(/\r?\n/)[0]
+  if (item.type === 'error') {
     return (
-      <div className="cx-item cx-item--command" data-status={item.status}>
-        <button type="button" className="cx-item__head" onClick={() => setOpen((v) => !v)}>
-          <span className="cx-item__icon">
-            <IconCode size={14} />
-          </span>
-          <span className="cx-item__title">运行命令</span>
-          <code className="cx-item__cmd">{firstLine.length > 90 ? firstLine.slice(0, 90) + '…' : firstLine}</code>
-          <span className="cx-item__status" data-status={item.status}>
-            {status || (item.exitCode !== null && item.exitCode !== undefined ? `退出码 ${item.exitCode}` : '')}
-          </span>
-          <span className="cx-item__chevron" data-open={open}>
-            <IconChevronDown size={13} />
-          </span>
-        </button>
-        {open ? (
-          <div className="cx-item__body">
-            {item.command !== undefined && item.command !== '' ? (
-              <pre className="cx-item__pre">{item.command}</pre>
-            ) : null}
-            {item.cwd !== undefined && item.cwd !== '' ? (
-              <div className="cx-item__meta">工作目录：{item.cwd}</div>
-            ) : null}
-            {item.output !== undefined && item.output !== '' ? (
-              <pre className="cx-item__output">{item.output.length > 20000 ? item.output.slice(-20000) : item.output}</pre>
-            ) : null}
-            <div className="cx-item__meta">
-              {item.exitCode !== null && item.exitCode !== undefined ? `退出码 ${item.exitCode}` : ''}
-              {item.durationMs !== null && item.durationMs !== undefined
-                ? ` · 用时 ${(item.durationMs / 1000).toFixed(1)}s`
-                : ''}
-            </div>
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (item.type === 'fileChange') {
-    const changes = item.changes ?? []
-    const status = statusLabel(item.status)
-    return (
-      <div className="cx-item cx-item--file" data-status={item.status}>
-        <button type="button" className="cx-item__head" onClick={() => setOpen((v) => !v)}>
-          <span className="cx-item__icon">
-            <IconFile size={14} />
-          </span>
-          <span className="cx-item__title">修改文件</span>
-          <span className="cx-item__paths">
-            {changes.map((c) => c.path).join('，') || '（无路径）'}
-          </span>
-          <span className="cx-item__status" data-status={item.status}>
-            {status}
-          </span>
-          <span className="cx-item__chevron" data-open={open}>
-            <IconChevronDown size={13} />
-          </span>
-        </button>
-        {open ? (
-          <div className="cx-item__body">
-            {changes.map((c, i) => (
-              <div key={`${c.path}-${i}`} className="cx-item__change">
-                <div className="cx-item__change-path">{c.path}</div>
-                <DiffBlock diff={c.diff ?? ''} />
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') {
-    const name = (item.server !== undefined && item.server !== '' ? item.server + ' · ' : '') + (item.tool ?? '工具')
-    const status = statusLabel(item.status)
-    return (
-      <div className="cx-item cx-item--tool" data-status={item.status}>
-        <button type="button" className="cx-item__head" onClick={() => setOpen((v) => !v)}>
-          <span className="cx-item__icon">
-            <IconList size={14} />
-          </span>
-          <span className="cx-item__title">工具调用</span>
-          <span className="cx-item__paths">{name}</span>
-          <span className="cx-item__status" data-status={item.status}>
-            {status}
-          </span>
-          <span className="cx-item__chevron" data-open={open}>
-            <IconChevronDown size={13} />
-          </span>
-        </button>
-        {open ? (
-          <div className="cx-item__body">
-            {item.arguments !== undefined && item.arguments !== '' ? (
-              <pre className="cx-item__pre">{item.arguments.slice(0, 8000)}</pre>
-            ) : null}
-            {item.result !== undefined && item.result !== '' ? (
-              <pre className="cx-item__output">{item.result.slice(0, 20000)}</pre>
-            ) : null}
-            {item.error !== undefined && item.error !== '' ? (
-              <pre className="cx-item__output cx-item__output--err">{item.error.slice(0, 4000)}</pre>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (item.type === 'webSearch') {
-    return (
-      <div className="cx-item cx-item--web">
-        <div className="cx-item__head cx-item__head--static">
-          <span className="cx-item__icon">
-            <IconGlobe size={14} />
-          </span>
-          <span className="cx-item__title">联网搜索</span>
-          <span className="cx-item__paths">{item.query ?? ''}</span>
-          <span className="cx-item__status" data-status={item.status}>
-            {statusLabel(item.status)}
-          </span>
-        </div>
+      <div className="cx-error-line">
+        <IconWarning size={14} />
+        <span>出错：{item.text ?? ''}</span>
       </div>
     )
   }
 
   if (item.type === 'plan') {
     return (
-      <div className="cx-item cx-item--plan">
-        <div className="cx-item__head cx-item__head--static">
-          <span className="cx-item__icon">
-            <IconList size={14} />
-          </span>
-          <span className="cx-item__title">计划</span>
-          <span className="cx-item__status" data-status={item.status}>
-            {statusLabel(item.status)}
-          </span>
+      <div className="cx-plan">
+        <div className="cx-plan__label">
+          <IconList size={13} />
+          计划
         </div>
-        {item.text !== undefined && item.text !== '' ? (
-          <div className="cx-item__body">
-            <Markdown text={item.text} />
-          </div>
-        ) : null}
+        {item.text !== undefined && item.text !== '' ? <Markdown text={item.text} /> : null}
       </div>
     )
   }
 
-  if (item.type === 'error') {
+  if (item.type === 'fileChange') {
+    const changes = item.changes ?? []
+    if (changes.length === 0) {
+      return (
+        <TimelineRow
+          icon={<IconEdit size={14} />}
+          text={item.status === 'failed' ? '修改失败' : item.status === 'inProgress' ? '正在修改文件' : '已编辑文件'}
+          status={item.status}
+          expandable={false}
+        />
+      )
+    }
     return (
-      <div className="cx-item cx-item--error">
-        <div className="cx-item__head cx-item__head--static">
-          <span className="cx-item__icon">
-            <IconWarning size={14} />
-          </span>
-          <span className="cx-item__title">出错</span>
+      <>
+        {changes.map((c, i) => {
+          const stats = diffStats(c.diff)
+          const statText = stats.add > 0 || stats.del > 0 ? `+${stats.add} -${stats.del}` : ''
+          const verb =
+            item.status === 'failed'
+              ? '修改失败'
+              : item.status === 'inProgress'
+                ? '正在编辑'
+                : item.status === 'declined'
+                  ? '已取消编辑'
+                  : '已编辑'
+          return (
+            <TimelineRow
+              key={`${c.path}-${i}`}
+              icon={<IconEdit size={14} />}
+              status={item.status}
+              expandable={(c.diff ?? '').trim() !== ''}
+              text={
+                <>
+                  {verb} <span className="cx-tl-row__file">{c.path || '（无路径）'}</span>
+                  {statText !== '' ? <span className="cx-tl-row__diff">{statText}</span> : null}
+                </>
+              }
+            >
+              <DiffBlock diff={c.diff ?? ''} />
+            </TimelineRow>
+          )
+        })}
+      </>
+    )
+  }
+
+  if (item.type === 'commandExecution') {
+    const cmd = firstLine(item.command)
+    const failed = item.status === 'failed' || (item.exitCode !== null && item.exitCode !== undefined && item.exitCode !== 0)
+    const dur = durationText(item.durationMs)
+    const verb =
+      item.status === 'inProgress'
+        ? '正在运行'
+        : item.status === 'declined'
+          ? '已取消'
+          : failed
+            ? '命令执行失败'
+            : dur !== ''
+              ? `已在 ${dur} 内运行`
+              : '已运行'
+    const exitNote =
+      failed && item.exitCode !== null && item.exitCode !== undefined ? `退出码 ${item.exitCode}` : ''
+    const hasDetails = (item.command ?? '') !== '' || (item.output ?? '') !== ''
+    return (
+      <TimelineRow
+        icon={<IconCode size={14} />}
+        status={item.status}
+        note={exitNote}
+        expandable={hasDetails}
+        text={`${verb} ${cmd}`}
+      >
+        {item.command !== undefined && item.command !== '' ? <pre className="cx-tl-pre">{item.command}</pre> : null}
+        {item.cwd !== undefined && item.cwd !== '' ? <div className="cx-tl-meta">工作目录：{item.cwd}</div> : null}
+        {item.output !== undefined && item.output !== '' ? (
+          <pre className="cx-tl-output">{item.output.length > 20000 ? item.output.slice(-20000) : item.output}</pre>
+        ) : null}
+        <div className="cx-tl-meta">
+          {item.exitCode !== null && item.exitCode !== undefined ? `退出码 ${item.exitCode}` : ''}
+          {dur !== '' ? ` · 用时 ${dur}` : ''}
         </div>
-        <div className="cx-item__body">
-          <pre className="cx-item__output cx-item__output--err">{item.text ?? ''}</pre>
-        </div>
-      </div>
+      </TimelineRow>
+    )
+  }
+
+  if (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') {
+    const name = (item.server !== undefined && item.server !== '' ? item.server + ' · ' : '') + (item.tool ?? '工具')
+    const verb =
+      item.status === 'inProgress'
+        ? '正在调用'
+        : item.status === 'declined'
+          ? '已取消'
+          : item.status === 'failed'
+            ? '调用失败'
+            : '已调用'
+    const hasDetails = (item.arguments ?? '') !== '' || (item.result ?? '') !== '' || (item.error ?? '') !== ''
+    return (
+      <TimelineRow
+        icon={<IconList size={14} />}
+        status={item.status}
+        expandable={hasDetails}
+        text={`${verb} ${name}`}
+      >
+        {item.arguments !== undefined && item.arguments !== '' ? (
+          <pre className="cx-tl-pre">{item.arguments.slice(0, 8000)}</pre>
+        ) : null}
+        {item.result !== undefined && item.result !== '' ? (
+          <pre className="cx-tl-output">{item.result.slice(0, 20000)}</pre>
+        ) : null}
+        {item.error !== undefined && item.error !== '' ? (
+          <pre className="cx-tl-output cx-tl-output--err">{item.error.slice(0, 4000)}</pre>
+        ) : null}
+      </TimelineRow>
+    )
+  }
+
+  if (item.type === 'webSearch') {
+    const verb = item.status === 'inProgress' ? '正在搜索' : '已搜索'
+    return (
+      <TimelineRow
+        icon={<IconGlobe size={14} />}
+        status={item.status}
+        expandable={false}
+        text={`${verb} ${item.query ?? ''}`}
+      />
     )
   }
 
   // 其他类型（contextCompaction / imageGeneration / subAgentActivity …）：折叠展示简述
   return (
-    <div className="cx-item">
-      <button type="button" className="cx-item__head" onClick={() => setOpen((v) => !v)}>
-        <span className="cx-item__icon">
-          <IconSearch size={14} />
-        </span>
-        <span className="cx-item__title">{item.type}</span>
-        <span className="cx-item__status" data-status={item.status}>
-          {statusLabel(item.status)}
-        </span>
-        <span className="cx-item__chevron" data-open={open}>
+    <TimelineRow
+      icon={<IconSearch size={14} />}
+      status={item.status}
+      expandable={(item.text ?? '') !== ''}
+      text={item.type}
+    >
+      <pre className="cx-tl-pre">{item.text ?? ''}</pre>
+    </TimelineRow>
+  )
+}
+
+/** 一组时间线条目：顶行汇总 + 左侧竖线列表（可整块折叠） */
+export function CodexTimeline({ items }: { items: CodexItemDto[] }) {
+  const [open, setOpen] = useState(true)
+  const filePaths = new Set<string>()
+  let fileItems = 0
+  let runItems = 0
+  for (const it of items) {
+    if (it.type === 'fileChange') {
+      fileItems++
+      for (const c of it.changes ?? []) {
+        if (c.path !== '') {
+          filePaths.add(c.path)
+        }
+      }
+    } else if (
+      it.type === 'commandExecution' ||
+      it.type === 'mcpToolCall' ||
+      it.type === 'dynamicToolCall' ||
+      it.type === 'webSearch'
+    ) {
+      runItems++
+    }
+  }
+  const fileCount = filePaths.size > 0 ? filePaths.size : fileItems
+  const parts: string[] = []
+  if (fileCount > 0) {
+    parts.push(`已编辑 ${fileCount} 个文件`)
+  }
+  if (runItems > 0) {
+    parts.push(`已运行 ${runItems} 条命令`)
+  }
+  const summary = parts.length > 0 ? parts.join(' ') : '执行详情'
+  return (
+    <div className="cx-timeline">
+      <button
+        type="button"
+        className="cx-timeline__summary"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {fileCount > 0 ? <IconEdit size={14} /> : <IconCode size={14} />}
+        <span>{summary}</span>
+        <span className="cx-timeline__chevron" data-open={open}>
           <IconChevronDown size={13} />
         </span>
       </button>
       {open ? (
-        <div className="cx-item__body">
-          <pre className="cx-item__pre">{item.text ?? ''}</pre>
+        <div className="cx-timeline__list">
+          {items.map((it) => (
+            <CodexItemCard key={it.id} item={it} />
+          ))}
         </div>
       ) : null}
     </div>
@@ -273,12 +356,14 @@ function AssistantMessageView({
   const aigcEnabled = useStore((s) => s.settings?.aigcMarkEnabled === true)
   const [copied, setCopied] = useState(false)
 
-  const interactiveMode = mode === 'interactive'
   const body = message.displayContent !== '' ? message.displayContent : message.content
   const parts = useMemo(() => GuncatUiParts.build(body, true), [body])
   const hasUi = parts.segments.some((s) => s.type === 'ui')
   const text = hasUi ? parts.textOnly : body
   const items = (message.codexItems ?? []).filter((it) => !HIDDEN_ITEM_TYPES.has(it.type))
+  const planItems = items.filter((it) => it.type === 'plan')
+  const errorItems = items.filter((it) => it.type === 'error')
+  const timelineItems = items.filter((it) => it.type !== 'plan' && it.type !== 'error')
   const showTyping = streaming && body.trim() === '' && items.length === 0
 
   return (
@@ -293,13 +378,15 @@ function AssistantMessageView({
         </details>
       ) : null}
 
-      {items.length > 0 ? (
-        <div className="cx-items">
-          {items.map((it) => (
-            <CodexItemCard key={it.id} item={it} />
-          ))}
-        </div>
-      ) : null}
+      {planItems.map((it) => (
+        <CodexItemCard key={it.id} item={it} />
+      ))}
+
+      {timelineItems.length > 0 ? <CodexTimeline items={timelineItems} /> : null}
+
+      {errorItems.map((it) => (
+        <CodexItemCard key={it.id} item={it} />
+      ))}
 
       {showTyping ? (
         <div className="cx-typing" aria-label="Codex 正在处理">

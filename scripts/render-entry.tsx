@@ -278,9 +278,9 @@ export function renderComposer(mode: AgentMode, running = false, withSettings = 
   return renderToStaticMarkup(createElement(CodexComposer))
 }
 
-export function renderSettings(): string {
-  setUiState({ settings: SAMPLE_SETTINGS, settingsOpen: true, codexStatus: null })
-  return renderToStaticMarkup(createElement(CodexSettings))
+export function renderSettings(initialTab?: string): string {
+  setUiState({ settings: SAMPLE_SETTINGS, settingsOpen: true, codexStatus: null, themeMode: 'system' })
+  return renderToStaticMarkup(createElement(CodexSettings, { initialTab: initialTab as never }))
 }
 
 // ===== 纯逻辑导出（供断言） =====

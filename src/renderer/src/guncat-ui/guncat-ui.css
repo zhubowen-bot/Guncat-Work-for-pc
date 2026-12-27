@@ -613,7 +613,7 @@
   height: 18px;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-size: 10.5px;
   display: grid;
   place-items: center;
@@ -854,7 +854,7 @@
 .gui-chip[data-active='true'] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .gui-chip:disabled {
@@ -928,7 +928,7 @@
 .gui-btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-weight: 500;
 }
 

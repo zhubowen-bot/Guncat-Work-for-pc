@@ -148,7 +148,6 @@ export function CodexComposer() {
 
           {profile !== undefined ? (
             <label className="cx-pill cx-pill--select" title={`供应商：${profile.name}`}>
-              <span className="cx-pill__dot" />
               <select value={profile.model} onChange={(e) => void selectModel(e.target.value)}>
                 {(profile.models.length > 0 ? profile.models : [profile.model]).map((m) => (
                   <option key={m} value={m}>

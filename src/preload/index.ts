@@ -236,7 +236,16 @@ const api = {
      * 它一无所知 —— 白屏就发生在那段盲区里。
      */
     reportStage: (stage: RendererStage, detail?: string): Promise<void> =>
-      ipcRenderer.invoke(INVOKE.appRendererStage, stage, detail)
+      ipcRenderer.invoke(INVOKE.appRendererStage, stage, detail),
+    /** 外观主题：主进程同步 nativeTheme.themeSource */
+    setTheme: (mode: import('../ipc/contract').ThemeModeDto): Promise<void> =>
+      ipcRenderer.invoke(INVOKE.appSetTheme, mode),
+    /** 数据与存储：目录路径与占用 */
+    storageInfo: (): Promise<import('../ipc/contract').StorageInfoDto> =>
+      ipcRenderer.invoke(INVOKE.appStorageInfo),
+    /** 在系统文件管理器中打开白名单目录（data / codex / logs） */
+    openDirectory: (key: import('../ipc/contract').StorageDirKey): Promise<void> =>
+      ipcRenderer.invoke(INVOKE.appOpenDirectory, key)
   },
 
   /** 端侧增强 */

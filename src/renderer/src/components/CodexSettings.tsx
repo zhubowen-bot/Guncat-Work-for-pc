@@ -25,13 +25,16 @@ import type { CodexProfileDto, CodexSettingsDto } from '@ipc/contract'
 import { useStore } from '../store'
 import { useSpeech } from '../speech/speechStore'
 import { ReleaseNotesPanel } from './ReleaseNotesPanel'
+import { APP_ICON_SRC } from './AgentGlyph'
 import { LegalPanel } from './LegalPanel'
 import {
   IconArrowLeft,
   IconBrain,
   IconCheck,
   IconCode,
+  IconEye,
   IconFile,
+  IconFolder,
   IconGlobe,
   IconInfo,
   IconList,
@@ -42,8 +45,12 @@ import {
   IconTable,
   IconTrash
 } from '../icons'
+import type { StorageDirKey, StorageInfoDto } from '@ipc/contract'
+import type { ThemeMode } from '../theme'
 
 type TabId =
+  | 'appearance'
+  | 'storage'
   | 'providers'
   | 'advanced'
   | 'personal'
@@ -52,6 +59,7 @@ type TabId =
   | 'voice'
   | 'aigc'
   | 'about'
+  | 'engine'
   | 'releases'
   | 'legal'
 
@@ -62,6 +70,13 @@ interface NavItem {
 }
 
 const NAV: Array<{ label: string; items: NavItem[] }> = [
+  {
+    label: '通用',
+    items: [
+      { id: 'appearance', label: '外观', icon: <IconEye size={16} /> },
+      { id: 'storage', label: '数据与存储', icon: <IconFolder size={16} /> }
+    ]
+  },
   {
     label: '引擎',
     items: [
@@ -82,14 +97,46 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
   {
     label: '关于',
     items: [
-      { id: 'about', label: 'Codex 引擎', icon: <IconCode size={16} /> },
+      { id: 'about', label: '关于 Guncat Work', icon: <IconInfo size={16} /> },
+      { id: 'engine', label: 'Codex 引擎', icon: <IconCode size={16} /> },
       { id: 'releases', label: '更新日志', icon: <IconList size={16} /> },
       { id: 'legal', label: '合规与许可', icon: <IconInfo size={16} /> }
     ]
   }
 ]
 
+const THEME_OPTIONS: Array<{ id: ThemeMode; label: string; desc: string }> = [
+  { id: 'system', label: '跟随系统', desc: '跟随 Windows 的浅色 / 深色设置自动切换' },
+  { id: 'light', label: '浅色', desc: '始终使用白底深字的浅色界面' },
+  { id: 'dark', label: '深色', desc: '始终使用深底浅字的深色界面' }
+]
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B'
+  }
+  if (bytes < 1024) {
+    return bytes + ' B'
+  }
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return (value >= 100 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[unit]
+}
+
 const TAB_TITLES: Record<TabId, { title: string; desc: string }> = {
+  appearance: {
+    title: '外观',
+    desc: '选择界面配色。主题只影响本应用的显示，不改系统设置。'
+  },
+  storage: {
+    title: '数据与存储',
+    desc: '对话、工作区、设置与 Codex 独立配置目录（CODEX_HOME）都保存在本机应用数据目录；这里可以查看路径与占用并直接打开目录。'
+  },
   providers: {
     title: '供应商与模型',
     desc: '多供应商预置 + 自定义 API 快捷填写（参考 cc-switch 的 Codex 方案）。所有配置写入独立的 CODEX_HOME，不使用 Codex 账号登录，也不读取 ~/.codex。'
@@ -115,7 +162,8 @@ const TAB_TITLES: Record<TabId, { title: string; desc: string }> = {
     title: 'AI生成标识',
     desc: '控制导出产物与界面中的显式 / 隐式 AI 标识；默认关闭，只影响之后新生成、复制或导出的内容。'
   },
-  about: { title: 'Codex 引擎', desc: '内置 Codex CLI（app-server）的运行状态与独立配置目录。' },
+  about: { title: '关于 Guncat Work', desc: '' },
+  engine: { title: 'Codex 引擎', desc: '内置 Codex CLI（app-server）的运行状态与独立配置目录。' },
   releases: { title: '更新日志', desc: '' },
   legal: { title: '合规与许可', desc: '' }
 }
@@ -210,7 +258,8 @@ function ProfileEditor({
           删除方案
         </button>
       </div>
-      <div className="settings-form">
+      <div className="settings-card__body">
+        <div className="settings-form">
         <div className="field">
           <label>方案名称</label>
           <input value={profile.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="例如：DeepSeek 主方案" />
@@ -268,12 +317,13 @@ function ProfileEditor({
             {dirty ? '保存并应用' : '已保存'}
           </button>
         </div>
+        </div>
       </div>
     </div>
   )
 }
 
-export function CodexSettings() {
+export function CodexSettings({ initialTab }: { initialTab?: TabId } = {}) {
   const settings = useStore((s) => s.settings)
   const saveCodexSettings = useStore((s) => s.saveCodexSettings)
   const reloadSettings = useStore((s) => s.reloadSettings)
@@ -283,14 +333,20 @@ export function CodexSettings() {
   const pushNotice = useStore((s) => s.pushNotice)
   const autoRead = useSpeech((s) => s.autoRead)
   const setAutoRead = useSpeech((s) => s.setAutoRead)
+  const themeMode = useStore((s) => s.themeMode)
+  const setThemeMode = useStore((s) => s.setThemeMode)
 
-  const [activeTab, setActiveTab] = useState<TabId>('providers')
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab ?? 'providers')
   const [draft, setDraft] = useState<CodexSettingsDto | null>(null)
   const [dirty, setDirty] = useState(false)
   const [presetSearch, setPresetSearch] = useState('')
   const [presetCategory, setPresetCategory] = useState('all')
   const [ocrDraft, setOcrDraft] = useState<{ baseUrl: string; apiKey: string; model: string; modelsText: string } | null>(null)
   const [personalDraft, setPersonalDraft] = useState('')
+  const [storageInfo, setStorageInfo] = useState<StorageInfoDto | null>(null)
+  const [storageError, setStorageError] = useState('')
+  const [storageTick, setStorageTick] = useState(0)
+  const [appInfo, setAppInfo] = useState<{ version: string; platform: string; electron: string } | null>(null)
   const initializedRef = useRef(false)
 
   const serverCodex = settings?.codex ?? null
@@ -314,6 +370,47 @@ export function CodexSettings() {
       })
     }
   }, [serverCodex])
+
+  useEffect(() => {
+    if (activeTab !== 'storage') {
+      return
+    }
+    let cancelled = false
+    setStorageError('')
+    window.guncat.app
+      .storageInfo()
+      .then((info) => {
+        if (!cancelled) {
+          setStorageInfo(info)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setStorageError(err instanceof Error ? err.message : String(err))
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, storageTick])
+
+  useEffect(() => {
+    if (activeTab !== 'about' || window.guncat?.app?.info === undefined) {
+      return
+    }
+    let cancelled = false
+    window.guncat.app
+      .info()
+      .then((info) => {
+        if (!cancelled) {
+          setAppInfo({ version: info.version, platform: info.platform, electron: info.electron })
+        }
+      })
+      .catch((): void => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab])
 
   const codex = draft ?? serverCodex
   const activeProfile =
@@ -456,35 +553,31 @@ export function CodexSettings() {
     return apply({ ...cloneSettings(codex), ...patch })
   }
 
+  function closeSettings(): void {
+    if (dirty && !window.confirm('有未保存的供应商改动，确定关闭设置？')) {
+      return
+    }
+    setDirty(false)
+    openSettings(false)
+  }
+
+  async function openStorageDir(key: StorageDirKey): Promise<void> {
+    try {
+      await window.guncat.app.openDirectory(key)
+    } catch (e) {
+      pushNotice('error', `打开目录失败：${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   const tabMeta = TAB_TITLES[activeTab]
 
   return (
     <div className="settings-page" role="dialog" aria-modal="true" aria-label="设置">
-      <header className="settings-page__head">
-        <div className="settings-page__headinner">
-          <button
-            type="button"
-            className="settings-page__back"
-            title="返回"
-            aria-label="返回"
-            onClick={() => {
-              if (dirty && !window.confirm('有未保存的供应商改动，确定关闭设置？')) {
-                return
-              }
-              setDirty(false)
-              openSettings(false)
-            }}
-          >
-            <IconArrowLeft size={22} />
-          </button>
-          <div className="settings-page__brandcopy">
-            <h1>设置</h1>
-            <p>Codex 引擎（内置 app-server）· 独立 CODEX_HOME</p>
-          </div>
-        </div>
-      </header>
-
-      <div className="settings-page__body">
+      <aside className="settings-side">
+        <button type="button" className="settings-side__back" title="返回应用" onClick={closeSettings}>
+          <IconArrowLeft size={17} />
+          返回应用
+        </button>
         <nav className="settings-nav" aria-label="设置分类">
           {NAV.map((group) => (
             <div className="settings-nav__group" key={group.label}>
@@ -510,17 +603,18 @@ export function CodexSettings() {
             </div>
           ))}
         </nav>
+      </aside>
 
-        <div className="settings-page__content">
-          <div className="settings-content">
-            {activeTab !== 'releases' ? (
-              <div className="settings-content__head">
-                <div>
-                  <h2>{tabMeta.title}</h2>
-                  {tabMeta.desc !== '' ? <p>{tabMeta.desc}</p> : null}
-                </div>
+      <main className="settings-main">
+        <div className="settings-content">
+          {activeTab !== 'releases' && tabMeta.title !== '' ? (
+            <div className="settings-content__head">
+              <div>
+                <h2>{tabMeta.title}</h2>
+                {tabMeta.desc !== '' ? <p>{tabMeta.desc}</p> : null}
               </div>
-            ) : null}
+            </div>
+          ) : null}
 
             {codex === null ? (
               <div className="settings-form">
@@ -971,7 +1065,155 @@ export function CodexSettings() {
                   </div>
                 ) : null}
 
+                {activeTab === 'appearance' ? (
+                  <div className="settings-card">
+                    <div className="settings-card__head">
+                      <div>
+                        <div className="settings-card__title">主题模式</div>
+                        <div className="settings-card__desc">切换后立即生效，并记住你的选择（保存在本机）。</div>
+                      </div>
+                    </div>
+                    <div className="settings-card__body">
+                      <div className="settings-choice-list" role="radiogroup" aria-label="主题模式">
+                        {THEME_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={themeMode === opt.id}
+                            className="settings-choice"
+                            data-active={themeMode === opt.id}
+                            onClick={() => setThemeMode(opt.id)}
+                          >
+                            <span className="settings-choice__radio">
+                              {themeMode === opt.id ? <IconCheck size={12} /> : null}
+                            </span>
+                            <span className="settings-choice__copy">
+                              <span className="settings-choice__title">{opt.label}</span>
+                              <span className="settings-choice__desc">{opt.desc}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {activeTab === 'storage' ? (
+                  <div className="settings-card">
+                    <div className="settings-card__head">
+                      <div>
+                        <div className="settings-card__title">目录与占用</div>
+                        <div className="settings-card__desc">
+                          占用为递归统计的当前磁盘大小，随对话、工作区文件与缓存变化。
+                        </div>
+                      </div>
+                      <button type="button" className="btn btn--sm" onClick={() => setStorageTick((v) => v + 1)}>
+                        <IconRefresh size={13} />
+                        刷新
+                      </button>
+                    </div>
+                    <div className="settings-card__body">
+                      {storageError !== '' ? (
+                        <div className="settings-note">读取存储信息失败：{storageError}</div>
+                      ) : null}
+                      {storageInfo === null && storageError === '' ? (
+                        <div className="settings-note">正在读取存储信息…</div>
+                      ) : null}
+                      {storageInfo !== null ? (
+                        <div className="settings-storage">
+                          <div className="settings-storage__row">
+                            <div className="settings-storage__main">
+                              <div className="settings-storage__label">数据目录</div>
+                              <div className="settings-storage__path">{storageInfo.dataRoot}</div>
+                              <div className="settings-storage__meta">
+                                共 {formatBytes(storageInfo.dataBytes)}（对话历史、工作区、设置与缓存，含 CODEX_HOME）
+                              </div>
+                            </div>
+                            <button type="button" className="btn btn--sm" onClick={() => void openStorageDir('data')}>
+                              打开目录
+                            </button>
+                          </div>
+                          <div className="settings-storage__row">
+                            <div className="settings-storage__main">
+                              <div className="settings-storage__label">CODEX_HOME</div>
+                              <div className="settings-storage__path">{storageInfo.codexHome}</div>
+                              <div className="settings-storage__meta">
+                                共 {formatBytes(storageInfo.codexHomeBytes)}（config.toml / auth.json / 模型目录 / 技能）
+                              </div>
+                            </div>
+                            <button type="button" className="btn btn--sm" onClick={() => void openStorageDir('codex')}>
+                              打开目录
+                            </button>
+                          </div>
+                          <div className="settings-storage__row">
+                            <div className="settings-storage__main">
+                              <div className="settings-storage__label">日志目录</div>
+                              <div className="settings-storage__path">{storageInfo.logsDir}</div>
+                              <div className="settings-storage__meta">共 {formatBytes(storageInfo.logsBytes)}</div>
+                            </div>
+                            <button type="button" className="btn btn--sm" onClick={() => void openStorageDir('logs')}>
+                              打开目录
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                      <div className="field__hint" style={{ marginTop: 12 }}>
+                        备份或迁移：退出应用后复制整个数据目录即可；CODEX_HOME 在数据目录内，会随数据目录一起迁移。
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
                 {activeTab === 'about' ? (
+                  <>
+                    <div className="settings-about__hero">
+                      <img className="settings-about__logo" src={APP_ICON_SRC} alt="" />
+                      <div>
+                        <div className="settings-about__name">Guncat Work</div>
+                        <div className="settings-about__tagline">桌面端 AI 工作台 · 内置 Codex 引擎</div>
+                      </div>
+                    </div>
+                    <div className="settings-card">
+                      <div className="settings-card__head">
+                        <div>
+                          <div className="settings-card__title">版本信息</div>
+                        </div>
+                      </div>
+                      <div className="settings-card__body">
+                        <div className="cx-kv">
+                          <span>应用版本</span>
+                          <code>v{Constants.APP_VERSION}</code>
+                        </div>
+                        <div className="cx-kv">
+                          <span>内置 Codex CLI</span>
+                          <code>{codexStatus?.version || '未启动'}</code>
+                        </div>
+                        <div className="cx-kv">
+                          <span>Electron</span>
+                          <code>{appInfo?.electron ?? '—'}</code>
+                        </div>
+                        <div className="cx-kv">
+                          <span>运行平台</span>
+                          <code>{appInfo?.platform ?? '—'}</code>
+                        </div>
+                        <div className="settings-about__links">
+                          <button type="button" className="cx-link" onClick={() => setActiveTab('releases')}>
+                            查看更新日志
+                          </button>
+                          <button type="button" className="cx-link" onClick={() => setActiveTab('legal')}>
+                            合规与许可
+                          </button>
+                          <button type="button" className="cx-link" onClick={() => setActiveTab('engine')}>
+                            Codex 引擎状态
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+
+                {activeTab === 'engine' ? (
                   <div className="settings-card">
                     <div className="settings-card__head">
                       <div>
@@ -1017,8 +1259,7 @@ export function CodexSettings() {
               </div>
             )}
           </div>
-        </div>
-      </div>
+      </main>
     </div>
   )
 }

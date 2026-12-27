@@ -51,7 +51,6 @@ export function CodexSidebar() {
       <div className="cx-sidebar__brand">
         <img className="cx-sidebar__logo" src={APP_ICON_SRC} alt="" />
         <span className="cx-sidebar__brandname">Guncat Work</span>
-        <span className="cx-sidebar__badge">Codex</span>
       </div>
 
       <div className="cx-mode-switch" role="tablist" aria-label="工作形态">
