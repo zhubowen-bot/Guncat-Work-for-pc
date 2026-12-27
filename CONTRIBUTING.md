@@ -2,22 +2,13 @@
 
 English | [中文](CONTRIBUTING.zh.md)
 
-Thank you for your interest in contributing to DeepSeek Harness!
+Guncat Work is a fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) maintained on the `guncat/9.0.0-interactive` branch. This repository does not use the upstream GitHub Discussions, Discord, or pull-request workflow.
 
-We deeply believe in the power of open source communities, and that belief has shaped this project from the very beginning.
+For local maintenance, follow [AGENTS.md](AGENTS.md): make the smallest change, run only the focused checks that cover it, build the installer when needed, install it locally, and perform the minimal launch check. Report only the commands actually run.
 
-DeepSeek Harness is still at an early stage and under active development. We are sorry that we cannot accept external pull requests at the moment. However, contributing code to this repository is far from the only way to help. There are many other ways to get involved:
+- Keep changes scoped; do not include unrelated local edits, release artifacts, or credentials in a commit.
+- Preserve upstream attribution, license files, and DeepSeek account and model-provider behavior.
+- Do not restore disabled feedback, telemetry, chat-import, or online-update entries.
+- Update the affected documentation with the change; see [Guncat Work 9.0.0](docs/guncat-work-9.0.0.md) for fork behavior and [AGENTS.md](AGENTS.md) for workflow.
 
-- Identify and report issues or bugs in GitHub Discussions:
-  - Upvote discussions that you would like to bring to the team's attention. We are a very small team and may not be able to reply to every post, but we monitor them and consider them when allocating resources.
-- Contribute to the ecosystem:
-  - Create a plugin that excites you and share it with others:
-    - Associate your GitHub project with the `dsh-plugin` topic to help others discover your plugin.
-  - Write blog posts and how-to guides about DeepSeek Harness.
-  - Answer questions and help other members of the community.
-
-DeepSeek Harness is designed to be deeply customizable. We do not believe that packages in the official repository are inherently more important than packages created by the community. You may consider this repository an idea, an official showcase, and a source of inspiration, but not a mandate from us.
-
-We have already seen exciting projects emerge from the community, and we hope to see the ecosystem continue to grow in its own directions.
-
-Into the unknown.
+Guncat Work is built on DeepSeek Harness, which is licensed under MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

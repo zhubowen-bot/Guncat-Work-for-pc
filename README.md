@@ -1,64 +1,58 @@
-# DeepSeek Harness
+# Guncat Work
 
 English | [中文](README.zh.md)
 
-DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
+Guncat Work 9.0.0 is a local desktop and Web work assistant built from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) upstream source (baseline `0.4.0-rc.1`, commit `a27af8b272`). It keeps the plugin-based Cordis architecture, sessions, tools, permissions, and model providers, and adds an interactive mode, OpenUI Lang interface rendering, and the Guncat Work brand.
 
-It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
+This branch is `guncat/9.0.0-interactive`. For changes relative to upstream, installation steps, and known limits, see [Guncat Work 9.0.0](docs/guncat-work-9.0.0.md).
 
-Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
+Read the [safety notice](SAFETY.md) before running the project.
 
-## Developer preview
+## Highlights
 
-DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
+- **Interactive mode.** The built-in `interactive` preset favors fast, lightweight answers and calls tools only as needed. When the model emits an `openui-lang` fence, the conversation renders OpenUI components such as charts, tables, forms, buttons, tabs, and source lists, with streaming output and form actions sent back to the session.
+- **Desktop and Web.** The Windows desktop app provides a local installer, welcome and sign-in window, system tray, and account sign-in. The Web UI starts with `dsh web`.
+- **Full work capabilities.** Upstream sessions, workspaces, tool calls, permissions and sandboxing, plugin management, Skills, Office, and computer use remain available.
+- **Accounts and models.** DeepSeek account sign-in and model providers remain available; sign-in uses a DeepSeek account, and other providers and custom endpoints can be configured.
+- **Local-first fork settings.** Assistant like feedback, the `/feedback` command, the feedback menu item, product telemetry, and DeepSeek chat import are hidden. Desktop online updates and mandatory updates are disabled; install a newer package manually to upgrade.
 
-Review the [safety notice](SAFETY.md) before running the project.
+<a id="run"></a>
 
 ## Run
 
-### Run from `npm`
+### Use the Windows installer
 
-Install `Node.js`, then run:
+The local delivery path for this branch is an unsigned Windows installer:
 
-```sh
-npx @deepseek-ai/dsh web
-```
+1. From the repository root, run `pnpm run package:desktop:win:x64:unsigned` to build the installer (output under `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`).
+2. Run the installer and follow the wizard. If SmartScreen warns about the unsigned build, choose **More info → Run anyway**.
+3. Launch **Guncat Work**, sign in with a DeepSeek account or configure a model, and start working.
 
-The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
+For the full build, installation, and minimal launch-check steps, see [Guncat Work 9.0.0](docs/guncat-work-9.0.0.md#quick-build). This installer is an unsigned test/self-use artifact; do not distribute it publicly as is.
+
+<a id="run-from-source"></a>
 
 ### Run from source
 
-To run from a repository checkout:
+From a repository checkout, run:
 
 ```sh
-git clone https://github.com/deepseek-ai/deepseek-harness.git
-cd deepseek-harness
 pnpm install
 pnpm run build
 pnpm dsh web
 ```
 
-`pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
+`pnpm run build` prepares the repository artifacts. `pnpm dsh web` starts the Web UI from those artifacts at `http://127.0.0.1:3080` by default and opens the default browser; pass `--no-open` to run the server only. For desktop development, use `pnpm run dev:desktop`.
 
-## Community and support
+## Development and maintenance
 
-- Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
-- Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
-- Join <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
+This fork follows a minimal, practical workflow: run only focused checks for the change, build the installer, install it locally, and perform a minimal launch check. Full unit tests, smoke tests, coverage, and upstream PR/CI workflows are not run by default. Commands, check selection, and commit rules live in [AGENTS.md](AGENTS.md).
 
-## Contributing
+Upstream technical documentation remains in the repository for work on the corresponding subsystems: [development guide](docs/development.md) and [architecture documentation](docs/architecture.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Upstream and citation
 
-## Development
-
-Start with the [development guide](docs/development.md) and [architecture documentation](docs/architecture.md).
-
-`pnpm run dev:web` builds, serves, and rebuilds client bundles on source edits in one terminal, and `make help` lists the matching Make targets for Web and Desktop; the guide's application commands section owns the full table.
-
-For agents, follow [AGENTS.md](AGENTS.md).
-
-## Citation
+Guncat Work modifies DeepSeek Harness upstream source. Internal package names (`@deepseek-ai/dsh-*`), the `dsh` command, the `dsh://` protocol, the `.dsh` data directory, and `DSH_*` environment variables remain for runtime, plugin, and existing-user compatibility. The upstream project is cited as follows:
 
 ```bibtex
 @misc{deepseek-harness2026,

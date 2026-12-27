@@ -2,6 +2,8 @@
 
 English | [中文](deepseek-chat-import.zh.md)
 
+> Note: DeepSeek chat import is hidden in Guncat Work 9.0.0 builds. This upstream guide is kept for reference; the entry may not appear in the app.
+
 You can import your chat history from the DeepSeek website (chat.deepseek.com) into DeepSeek Harness (DSH) and continue the conversations in the Web UI or the desktop app. Each conversation becomes a session in the workspace you choose and keeps its title and time. This guide assumes you started DSH through the [root README](../../../README.md#run).
 
 There are two ways to import, and both produce the same sessions:

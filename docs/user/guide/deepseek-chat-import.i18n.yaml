@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/deepseek-chat-import.md
 /import-deepseek-chats:
-  en: 9dc221d351f7ea36
-  zh: a11a6ff509232aaa
+  en: b32eebaebba9a6b2
+  zh: 25227bc0a0d530ad
 /import-deepseek-chats/open-the-import-dialog:
   en: 5e5daa1937eeb2a9
   zh: 177d0eb9523c1462

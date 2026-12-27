@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/computer-use.md
 /computer-use:
-  en: 0d1a66214bc299f8
-  zh: 73ba9ba63939e298
+  en: 0a9e267b647811eb
+  zh: eb533f34ed087354
 /computer-use/table-of-contents:
   en: 17ccdedd7e96c52e
   zh: 3f6de61a617b0bed

@@ -2,7 +2,7 @@
 
 English | [中文](computer-use-mcp.zh.md)
 
-Apps such as Claude Code, Cursor, or VS Code can use DeepSeek Harness's built-in Computer Use MCP server (`@deepseek-ai/dsh-cua-mcp`). The client communicates with DSH over `stdio`, and when the model calls a tool, DSH runs the desktop action on your computer and returns the results.
+Apps such as Claude Code, Cursor, or VS Code can use Guncat Work's built-in Computer Use MCP server (`@deepseek-ai/dsh-cua-mcp`). The client communicates with DSH over `stdio`, and when the model calls a tool, DSH runs the desktop action on your computer and returns the results.
 
 If you already use computer use directly inside DSH, see [Computer use](./computer-use.md) instead. The third-party client examples below are provided for interoperability only and do not imply endorsement or support by DeepSeek.
 
@@ -19,9 +19,9 @@ If you already use computer use directly inside DSH, see [Computer use](./comput
 ## Install the `dsh` command
 
 1. Install the DSH Desktop app (or install the `dsh` npm CLI).
-2. If you use Desktop, open the app and select **Manage dsh Command…** from the **DeepSeek Harness** menu on macOS or the **Application** menu on Windows. Click **Install** and authenticate as an administrator if prompted.
+2. If you use Desktop, open the app and select **Manage dsh Command…** from the **Guncat Work** menu on macOS or the **Application** menu on Windows. Click **Install** and authenticate as an administrator if prompted.
 
-   ![Manage dsh Command in the macOS DeepSeek Harness menu and the Windows Application menu](computer-use-install-dsh.png)
+   ![Manage dsh Command in the macOS Guncat Work menu and the Windows Application menu](computer-use-install-dsh.png)
 
 3. Open a new terminal and verify the installation:
    - **macOS** — Run `which dsh` and note the absolute path (usually `/usr/local/bin/dsh`).

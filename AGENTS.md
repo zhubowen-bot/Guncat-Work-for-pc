@@ -1,129 +1,111 @@
-# AGENTS.md
+# AGENTS.md — Guncat Work 维护指南
 
-DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
+Guncat Work 9.0.0 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码改造的桌面端 / Web 工作助手，当前开发分支为 `guncat/9.0.0-interactive`。本 fork 的功能、安装流程与已知边界以 [docs/guncat-work-9.0.0.md](docs/guncat-work-9.0.0.md) 为准；本文件只规定本 fork 的日常修改、验证、打包、安装与提交流程。
 
-## Coding standards
+上游仓库的 PR、CI、多端发布与全量质量门禁流程不适用于本分支。日常工作遵循：**最小修改 → 最必要验证 → 打包 → 本机实际安装 → 最小启动检查 → 提交**。
 
-**Read and follow [DSH Core Guidelines](docs/core-guidelines/README.md) when coding.**
+## 日常原则
 
-Read [docs/defensive-patterns/README.md](docs/defensive-patterns/README.md) before changing a package surface, remote service, client component or state, conversation or Session behavior, or lifecycle, concurrency, subprocess, and teardown code.
+- 先读要改的文件和 [docs/guncat-work-9.0.0.md](docs/guncat-work-9.0.0.md)，只改与目标直接相关的文件，不顺手重构或格式化无关代码。
+- 不默认运行 `pnpm run test`、`test:coverage`、`test:snapshot`、`test:e2e`、全量 `typecheck`、`lint`、`duplication`、`hygiene`、`doc-sync`、`test:docs`，也不跑上游 PR/发布/多端同步流程。
+- 只有用户明确要求、需要定位故障，或改动确实横跨公共 API/构建配置时才扩大检查范围；汇报只写实际执行过的命令和结果。
+- 同一份验证只跑一次；安装包打包命令自身会完成所需构建并运行隔离运行时检查，不再重复跑构建或冒烟。
+- 观察行为或修缺陷时，优先直接运行受影响入口；不用冒烟/快照代替本机安装后的最小启动检查。
+- 未运行的检查不要写成已通过；未验证的平台、路径与边界在交付说明里明确标注。
 
-## Pre-stable APIs and released Session data
+## 关键位置
 
-Public APIs are pre-stable; update every consumer. Follow [version/status](docs/session-format-status.md) and [type acknowledgements](docs/cookbook/reviewing-persistence-type-changes.md). [Adjacent migration](.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md) may add a version-named successor but never move, overwrite, or delete committed generations; predecessors imply neither fallback nor downgrade support. SQLite uses monotonic `SCHEMA_VERSION`.
+- `packages/client/ui-interactive`：OpenUI Lang 围栏渲染（图表、表格、表单、按钮、Tab、来源列表等）与表单本地状态。
+- `packages/client/ui-guncat-brand`：侧栏、折叠栏、空白首页的 Guncat Work 品牌展示。
+- `packages/bundle/web-app/presets/interactive.patch.yml`、`packages/bundle/sdk-preset/presets/interactive.patch.yml`：`interactive` 预设提示词。
+- `apps/desktop`：Electron 桌面端、欢迎/登录窗口、系统托盘、安装器与打包脚本（`installer/`、`scripts/`、`src/locale.ts`、`resources/`）。
+- `apps/web/public`：Web 标题、favicon、PWA 图标与 manifest。
+- 根 `README.md`、`README.zh.md`、`SAFETY.md`、`SAFETY.zh.md`、`CONTRIBUTING.md`、`CONTRIBUTING.zh.md`：面向用户的 fork 说明。
+- `docs/user/`：用户指南；本 fork 用户界面与展示品牌改动时同步更新相关条目和双语配对。
+- 上游技术文档（`docs/architecture.md`、`docs/development.md`、`docs/testing.md`、`docs/AGENTS.md`、`docs/core-guidelines/`、`docs/defensive-patterns/` 等）保留上游内容，只在修改对应子系统时按需阅读，不是每次任务的前置。
 
-Record each externally perceptible breaking change immediately in an [upgrade guide](.agents/skills/dsh-create-upgrade-guide/SKILL.md).
+## 修改边界与安全
 
-**Application launch.** Only `dsh` profiles launch supported Node apps; package bins, demos, and public SDK argv escapes are forbidden ([rule](docs/architecture.md#application-launch)).
+- 不改 `@deepseek-ai/dsh-*` 包名、`dsh` CLI 命令、`dsh://` 协议、`.dsh` 数据目录与 `DSH_*` 环境变量；这些是兼容性与旧用户数据路径。
+- 保留 DeepSeek 账号登录/退出登录、模型供应商与 DeepSeek 模型名；登录必须使用 DeepSeek 账号。
+- 让已停用项保持停用：助手点赞反馈、`/feedback` 命令、账号菜单“意见反馈”、产品埋点、DeepSeek 聊天导入，以及桌面端在线更新、强制更新策略、菜单“检查更新”和设置里的更新分组/徽标/更新通道。不要恢复或重新接入这些入口。
+- 无签名 Windows 打包不要求签名凭据、更新源或强制更新策略；不要在本地 unsigned 流程中重新引入这些要求。
+- 不改 `LICENSE`、`THIRD_PARTY_NOTICES.md`、上游归属与技术历史，不删除备份分支 `backup/pre-9.0.0-rollback` 或旧电脑版主分支。
+- 品牌与文案改动限定在展示位置；上游技术文档里保留的 DeepSeek Harness 名称不要求全仓替换，只有涉及本 fork 用户界面、根 README/AGENTS 与主要用户文档的展示才更新。
+- 交互模式与 OpenUI 改动不得破坏普通文本对话；模型未输出 `openui-lang` 围栏时应继续显示文本。
+- 不改用户已有数据（`~/.dsh`）与用户会话、凭据或配置。
 
-## Repository layout
+## 改运行时代码时
 
-```
-vendor/      Vendored Cordis (vendor/README.md)
-packages/    @deepseek-ai/dsh-<pkg> workspaces at packages/<group>/<pkg>/ (authoritative group map: packages/README.md)
-apps/        Shipped CLI, Web frontend, and Electron Desktop apps
-python/      Python SDK/runtime (python/README.md)
-native/      @deepseek-ai/node-addon-system source (native/README.md)
-benchmarks/  Performance gates (benchmarks/AGENTS.md)
-.agents/     Agent workflows and notes (.agents/notes/README.md)
-docs/        Documentation (docs/AGENTS.md)
-scripts/     Gates and generators (scripts/AGENTS.md)
-website/     VitePress documentation projection (website/AGENTS.md)
-```
+- 沿用现有代码风格：ESM、strict TypeScript；贡献通过 `ctx.effect()` / `ctx.on()` 注册，并在销毁时释放。
+- 不在插件里硬编码可配置项；部署差异走 Config / `cordis.yml`。配置文件中用 `!!js` 而不是 `!js`。
+- 错误必须显式、结构化地报告；空 `catch` 写明错误与原因；不新增 `as unknown`。
+- 客户端可见文案走本地化字典，不在组件里硬编码；品牌与交互提示改动同步英文与中文。
+- 改写现有包时先确认调用方与相关测试；不要为了通过检查而修改无关代码或放宽规则。
+- 文件以单个换行结尾；不提交调试日志、临时产物、`release/`、`.desktop-build/`、`node_modules`、`.env` 或凭据。
 
-Authoritative package-group map and release/experimental classification: [packages/README.md](packages/README.md).
+## 按改动选择最小验证
 
-## Commands
+| 改动类型 | 最小验证 |
+|---|---|
+| 文档、提示词、品牌文案 | 人工核对改动、链接与命令；执行 `git diff --check`。改动成对双语文档时同步另一语言，并用 `pnpm run verify-translation-pairing --write <英文文件>` 重录 `.i18n.yaml`。 |
+| 交互模式提示词 / 预设 | `pnpm run dev:web` 或 `pnpm run dev:desktop` 启动后，新建会话选择 interactive：发一条普通短问确认正常文本回复；发一条要求界面/表单的问题确认 OpenUI 在输出围栏时正常渲染与交互。 |
+| 前端组件 / 品牌展示 | 本机开发启动后检查受影响页面（侧栏、空白首页、设置、登录/欢迎页、关于菜单）在明暗主题下正常；有现成聚焦测试时运行 `pnpm exec vitest run <相关测试文件>`。 |
+| 宿主 / 插件 / 工具逻辑 | 针对该模块的聚焦测试：`pnpm exec vitest run <测试文件>`；仅当编译面或跨包接口可能受影响时再运行 `pnpm run typecheck`，必要时 `pnpm run build:artifacts`。 |
+| 安装器 / 打包脚本 | 直接执行下方 unsigned 打包命令，用生成的安装包做一次本机安装与最小启动检查；只有定位安装器缺陷时才运行 `pnpm --dir apps/desktop run test:installer` 等专项脚本。 |
+
+聚焦测试只选受影响的测试文件；不要以“以防万一”为由回退到完整 `pnpm run test`、`pnpm run build`、`pnpm run check:all` 或 CI 子集。
+
+## 打包与本机安装（Windows x64，最简流程）
+
+前置环境：Node 24、仓库声明的 pnpm、Git、PowerShell 7、Python、VS Build Tools、Windows SDK 与 .NET SDK。首次使用或依赖变化时执行 `pnpm install --frozen-lockfile`。
 
 ```sh
-pnpm install            # install workspace deps (Node floor: package.json, docs/development.md)
-pnpm run test           # unit tests (coverage gate: pnpm run test:coverage)
-pnpm run test:snapshot  # keyless recorded-session replay; filter: -t <name>
-pnpm run typecheck && pnpm run lint && pnpm run duplication
-pnpm run build          # build:artifacts + build:check concurrently (or run separately)
-pnpm run hygiene        # publint + workspace/package/dependency + NodeNext consumer checks
-pnpm run test:docs      # quick doc gates (full doc + website build: pnpm run doc-sync)
-pnpm run dev:web | dev:desktop  # build:artifacts then launch (start:* skips build; make web|dev-web|desktop|dev-desktop|build)
-pnpm dsh --profile headless "task"  # run from source (needs DEEPSEEK_API_KEY)
+# 1. 直接打 unsigned Windows 安装包（脚本内部完成需要的构建与隔离运行时检查）
+pnpm run package:desktop:win:x64:unsigned
+
+# 2. 安装包输出目录：
+#    apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/
+#    本机交付副本约定复制为 release/Guncat-Work-9.0.0-setup.exe（release/ 已被 Git 忽略）
+
+# 3. 本机实际安装：
+#    退出正在运行的 Guncat Work / 旧版 DeepSeek Harness 桌面端；
+#    如旧测试包损坏或升级冲突，先在 Windows“设置 → 应用”中卸载旧版；
+#    运行 release/Guncat-Work-9.0.0-setup.exe 按向导安装；
+#    无签名构建出现 SmartScreen 提示时选择“更多信息 → 仍要运行”。
+
+# 4. 最小启动检查（只做这些）：
+#    - 欢迎/登录窗口出现，品牌为 Guncat Work；
+#    - 使用 DeepSeek 账号登录，或在欢迎页配置模型 API Key；
+#    - 主界面加载，侧栏 / 空白首页 / 关于菜单为 Guncat Work；
+#    - 新建会话选 interactive：普通短问正常回复；要求界面/表单的问题在模型输出
+#      openui-lang 围栏时正常渲染与交互；
+#    - 退出并重新启动一次，确认会话仍在。
 ```
 
-Full script and test-tier inventories live in [`package.json`](package.json), [development.md](docs/development.md), and [testing.md](docs/testing.md). Run `pnpm run check:windows-wine` only when diagnosing a known Windows failure (needs wine; CI owns this signal).
+- `package:desktop:win:x64:unsigned` 使用内置本地 unsigned 环境：应用身份 `com.guncat.work`，不读取 `.env.windows`，不需要签名凭据、更新源或强制更新策略，也不生成发布完成记录。
+- 安装包输出在 `.desktop-build/` 与 `release/` 中，均不入库；不要把安装包、日志或构建缓存加入提交。
+- 安装或启动失败时，先看 `.desktop-build/targets/win-x64/`、`apps/desktop/.desktop-build/packaging-runs/` 与安装器日志，定位后再重打；不要用重复全量构建或冒烟覆盖问题。
+- 该流程不运行完整单元测试、快照、覆盖率、全量类型检查、lint 或重复构建；安装器专项测试只在排查安装器缺陷时使用。
+- macOS/Linux 打包与签名流程沿用上游脚本，本分支日常发版未验证，不在默认流程内。
 
-### Host sandbox failures
+## 提交规范
 
-If a required `gh`, `pnpm`, build, test, or generator command fails because the sandbox blocks credentials, network, IPC, watching, or nested `sandbox-exec`, retry unchanged with the narrowest host escalation. Require sandbox evidence; never bypass test failures or the product sandbox.
+- 只暂存自己改的文件：`git add <files>`；不要用 `git add -A` 或 `git add .`。共享工作区中他人的未提交代码、安装器改动、日志与构建产物都不要带入提交。
+- 提交前检查 `git diff --cached --check` 与 `git diff --cached --stat`，确认只包含本次改动、文件以单个换行结尾。
+- 提交信息用 `<type>(<scope>): <简要说明>`，例如 `fix(guncat): 修复安装器快捷方式`、`docs(guncat): 更新维护与安装说明`；一个提交只做一件事。
+- 不提交：`release/`、`.desktop-build/`、`debug.log`、`.env`、任何密钥/令牌/凭据、`node_modules`、用户数据或系统日志。
+- 不重写共享分支历史，不强推；不改动备份分支；不提交或删除他人的改动。
+- 若 pre-commit 报缺少 `git`，先把 `/c/Program Files/Git/cmd` 放到 `PATH` 最前再提交。
+- 双语文档成对提交：改动 `foo.md` 时同步 `foo.zh.md`，运行 `pnpm run verify-translation-pairing --write foo.md` 更新 `foo.i18n.yaml`，三者一起暂存。
 
-### Run relevant checks locally
+## 上游同步与备份
 
-Before pushing, follow [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md); report only commands run. After `gh stack sync`, validate immediately; do not merge before checks pass.
-
-- Match evidence to the surface: focused behavior tests, model/user-output snapshots, `doc-sync` for docs, built smokes for published paths, and real-API e2e for providers.
-- Never default to the full suite or repeat a passing check for commit or push. CI owns exhaustive coverage and the platform matrix; rehearse all locally only by explicit request, for CI diagnosis, or for an irreducibly repository-wide change.
-- `test:coverage`, not `test`, is the CI coverage gate ([why](docs/testing.md)).
-- Develop with `build:artifacts`; before claiming completion, run `build:check` after the latest `build:artifacts`, or `build` ([layout](docs/development.md#typescript-project-layout)).
-- **Web browser automation and GIF recording:** launch with `pnpm dsh web --patch apps/web/tests/pin-browse-picker.overlay.yml` to use the [in-page directory picker](apps/web/tests/pin-browse-picker.overlay.yml); omit this override only when testing native picker behavior explicitly.
+- 当前分支 `guncat/9.0.0-interactive`；上游基线为 DeepSeek Harness `0.4.0-rc.1` 源码（提交 `a27af8b272`）。
+- 旧电脑版主分支与 `backup/pre-9.0.0-rollback` 保留不动；不要为了“清理”删除它们。
+- 需要合并上游时作为单独任务处理；合并后只验证受影响的 fork 改动与最简打包/启动路径，不恢复上游 PR/CI/发布/多端同步流程。
 
 ## Secrets / .env
 
-Windows packaging/signing: [required reading](apps/desktop/windows-signing/README.md).
-
-Never commit credentials. Real-API tests and demos read `DEEPSEEK_API_KEY` and optional `DEEPSEEK_BASE_URL` from the environment or root `.env` ([key policy](docs/testing.md)). In `cordis.yml`, use `!!js` (never `!js`) per [loader configuration](docs/cordis-primer.md#loader-configuration).
-
-## Conventions
-
-- Packages use `@deepseek-ai/dsh-<name>`; vendor is [rescoped](docs/rescope.md) and published. Harness packages declare `@deepseek-ai/cordis` in `peerDependencies`/`devDependencies`. Workspace dependency sections use DSH `workspace:*`, vendor/native `workspace:~` ([rules](.agents/notes/implemented/process/2026-08-10-npm-release-sequences.md)).
-- ESM everywhere (`"type": "module"`). Use package names across packages and `.ts` in local relative imports. Config subprocesses run built `lib/` under plain Node; source regressions use their declared launcher ([testing policy](docs/testing.md#test-subprocess-launch-modes)). The `dsh` CLI source launch runs through tsx's ESM-only hook (`node --import tsx/esm`); modules it reaches must stay ESM (no CJS-only exports). Raw/Web `cordis.yml` bare plugins must appear in their resolver manifest's `dependencies`; `verify-cordis-config` enforces it.
-- **Registrations are effects**: every contribution goes through `ctx.effect()` / `ctx.on()`; a registry's `register()` returns the disposer, directly or through its documented registration handle.
-- **Typed events use declaration merging** and merge-extensible maps. Event JSDoc needs `@mode` and payload `@param`. Public service methods document parameters and non-void returns. `SessionEventMap` members are required-on-read unless the envelope carries `ignorable: true`. Bump `SESSION_FORMAT_VERSION` only when existing discriminators cannot prevent unsafe interpretation; same-version changes require safe reader behavior ([review](.agents/notes/implemented/process/2026-10-08-session-reader-compatibility-review.md)).
-- **Switch on discriminant tags.** Closed unions end in `assertNever`; merge-extensible unions fall through a documented default.
-- **Waterfall listeners MUST call `next()`** to delegate ([cordis-primer.md](docs/cordis-primer.md#cordis-waterfall-semantics)).
-- **Model-visible ⟺ logged**: anything that reaches a model request must be reconstructable from the session log; a new model-visible input requires a session event.
-- **Session projections:** follow [dsh-session-projection](.agents/skills/dsh-session-projection/SKILL.md) when creating, extending, or reviewing one, or migrating a fold helper to one.
-- **Plugins, not loop changes**: new behavior goes on documented extension points; changing `agent-loop` requires updating docs/architecture.md.
-- **Design complete capability seams**; split roles only when they evolve independently ([glossary](docs/glossary.md#capability-seam)).
-- **Prefer maintained dependencies over hand-rolling** when they genuinely delete owned code and tests ([policy](.agents/notes/implemented/process/2026-07-26-dependencies-over-hand-rolling.md)).
-- **Explicit > implicit at package boundaries**: defaulting is an explicit `resolve(request): Spec` step in the owning implementation, never a hidden `?? default` inside `run()` (the `dsh-shell` request/spec split is the template).
-- **No hardcoded tunables in plugins**: deployment-varying choices are validated `Config` fields changeable from cordis.yml; a `DEFAULT_*` constant or test hook is not configurability. Protocol constants, external specs, and security invariants stay fixed.
-- **Misconfiguration fails loud** at load when self-contained, otherwise at the earliest resolvable point; never silently skip a missing referent. A value that a released version accepted is classified by its effect first ([G.9](docs/core-guidelines/general.md#g9)).
-- **Opaque cross-boundary ids are branded** (`Branded<B>` from `dsh-brand`), never bare `string`.
-- **Trust TypeScript at typed same-process boundaries.** Do not add runtime validation, fallback behavior, or hostile-input tests solely for values the static interface requires; validate at parser/config, queued, model/tool JSON, durable/file, worker, process, and wire boundaries.
-- **No new assertions to `unknown`** (`as unknown` or `<unknown>`). Preserve or reduce the exact legacy baseline; use typed values or validation for replacements ([checker](scripts/verify-no-unknown-casts.ts)).
-- **Source plane vs artifact plane, never mixed.** Static gates and tests resolve workspace imports through tsconfig `paths` to `src` and pass on a clean tree; gates consuming built `lib/` declare that dependency ([layout](docs/development.md#typescript-project-layout)).
-- **Keep compiler faces explicit.** A package with both Host and Client programs exposes face-specific leaf configs and a solution-only root; repo-wide programs seed a face config, never the root solution ([layout](docs/development.md#typescript-project-layout)).
-- **Error handling:** use typed, structured failures and localized, actionable reports. Coded errors and expected tool failures use `HarnessError`. Define handling ownership, containment, and failure guarantees; stop dependent work and visibly report untrusted state or unknown outcomes. Follow [dsh-error-handling](.agents/skills/dsh-error-handling/SKILL.md).
-- **An empty `catch` names the error** and why; keep its `try` to one statement ([checker](scripts/verify-empty-catch.ts)).
-- **Keep comments local.** Do not restate code, expand unrelated comments, or explain distant behavior without local need ([rationale](.agents/skills/dsh-prose-standard/SKILL.md)).
-- **Ban `prove` + `nance`** ([checker](scripts/verify-concrete-terms.ts)).
-- **Prefer symmetry for parallel values**; unexplained asymmetry usually signals a missed extraction.
-- **Tests describe behavior, not correctness.** Change obsolete behavior with its tests; explain why in the PR.
-- **Create Agent Notes only for durable decision rationale;** mechanical/local edits are exempt, including local UI changes ([scope](.agents/notes/README.md#when-to-write-one)). Archived notes are frozen: never edit or treat them as current authority ([archive policy](.agents/notes/README.md#archiving-and-deletion)).
-- **Official plugin artwork:** use [dsh-official-plugin-artwork](.agents/skills/dsh-official-plugin-artwork/SKILL.md) for official and official experimental plugin icons; obtain designer approval before landing new glyphs.
-- **Client UI copy is locale-owned.** Route product text through typed dictionaries and `t` or localized primitive props; `verify-client-ui-i18n` rejects hardcoded copy ([rules](packages/client/AGENTS.md#styling-and-localization)). English copy, including plugin titles, uses sentence case ([rule](.agents/skills/dsh-prose-standard/SKILL.md#required-coverage-by-prose-location)).
-- **UI changes:** use [dsh-client-ui-ux](.agents/skills/dsh-client-ui-ux/SKILL.md) as the design and review entry point; load its references only as needed.
-- **PR previews show the change:** when a PR changes Session content rendering, such as a message kind or a very long table, that the preview showcase lacks, add that content to [its generator](packages/experimental/webworker-runtime/tests/vfs-example-fixture.ts) and current fixture files.
-- **Testing policy** — [docs/testing.md](docs/testing.md). Every non-trivial model- or product-user-visible change updates a keyless recorded-session snapshot; [snapshot ownership](snapshots/AGENTS.md) reserves the top-level tree for session-driven cases and keeps other expected output owner-local. Fixtures replay on macOS/Linux; fix fixtures, not normalizers.
-- **Design each tool's UI presentation up front.** Host presenters stay pure; Web cards derive from raw events and persisted result metadata ([cookbook](docs/cookbook/adding-a-tool.md)).
-- **Plan unit, e2e, and snapshot coverage** for capability seams, lifecycle paths, and transcript output; include missing snapshot-harness support in the same change.
-- **Both SDKs project the loop.** Agent-loop, session-lifecycle, and `SessionEventMap` changes update the TypeScript and Python SDK expected outputs in the same PR; `pnpm run test` covers neither ([surfaces](docs/testing.md#when-a-snapshot-test-is-required)).
-- **Choose PR history deliberately.** Split independent changes and fix the introducing PR before propagation. Rebase branches with `rerere.enabled`; merge-forward only on the PR author's explicit request, keeping in-progress checkpoints. Rewrites use `--force-with-lease`, abort on remote movement, never raw `--force`.
-- **Labels:** one PR `kind/*`, all material `area/*`, and native Issue Type ([taxonomy](.agents/notes/implemented/process/2026-08-08-unified-github-label-taxonomy.md)).
-- **PR descriptions:** write and update each with [dsh-pr-description](.agents/skills/dsh-pr-description/SKILL.md).
-- **Public content:** apply [dsh-public-content-check](.agents/skills/dsh-public-content-check/SKILL.md) before committing.
-- TODO markers: `FIXME`/`TODO`/`XXX` by urgency ([semantics](docs/development.md)).
-- Files end with exactly one trailing newline; pre-commit and CI gate it with `git diff --check`.
-
-## Type safety and documentation
-
-Everything compiles under `strict: true` with `noImplicitAny`; every remaining `any` explains why narrowing is infeasible. Every module and export has concise JSDoc for its non-obvious contract; function-like exports include `@param`/`@returns`, as enforced by `verify-export-jsdoc`. Heritage-declared members, plugin-protocol slots, and constructors keep their docs at the declaring Service Definition, protocol, or class.
-
-Comments and docs state complete contracts and context, not reasoning transcripts. Use direct, concrete terms. Do not use metaphors. Before writing `contract`, `boundary`, or `shape`, ask whether a more exact term names the subject: write `response fields`, `JSON validation`, or `ESM exports` instead of `response shape`, `validation boundary`, or `module shape`. Keep `contract` for preconditions, postconditions, invariants, compatibility promises, and other obligations that callers, callees, implementers, providers, producers, or consumers rely on. Keep a literal process, wire, security, transaction, or lifecycle boundary. Do not narrate control flow or tests, preserve review history, or restate code. Keep behavior, failure, timing, ownership, and safe-use facts; link the rationale. Use [dsh-prose-standard](.agents/skills/dsh-prose-standard/SKILL.md) for decisions. Wire mechanically checkable invariants into an executed top-level gate and prove each changed acceptance path rejects an invalid case. Use narrow, justified exceptions instead of disabling a rule globally.
-
-Docs accompany every code change: update affected README and JSDoc contracts together. Routine bilingual work follows [docs/AGENTS.md](docs/AGENTS.md); only explicit user invocation may run `dsh-translate-docs`. Current-state prose, one physical line per paragraph, one home per fact, and word budgets live there.
-
-## Editing these instructions
-
-`CLAUDE.md` symlinks `AGENTS.md` at root and `packages/`; edit the real file. Keep each rule self-contained while linking high-level docs. Condense when clarity survives; raise a `verify-doc-budgets` ceiling when the required content needs more space.
-
-## Vendoring policy
-
-`vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Update via the sync procedure there; re-apply or retire the logged local modifications; rerun `pnpm run test && pnpm run build`.
+- 从不提交凭据。真实 API 调用从环境变量或根 `.env` 读取 `DEEPSEEK_API_KEY`（可选 `DEEPSEEK_BASE_URL`）；`.env` 不入库。
+- 本地 unsigned 打包不需要任何签名或发布凭据；需要签名或上传时再按 `apps/desktop/windows-signing/README.md` 单独处理。

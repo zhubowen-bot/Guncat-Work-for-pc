@@ -2,7 +2,7 @@
 
 [English](computer-use-mcp.md) | 中文
 
-Claude Code、Cursor、VS Code 等应用可以借助 DeepSeek Harness（DSH）内置的自动电脑操作 MCP 服务器（`@deepseek-ai/dsh-cua-mcp`）获得桌面操作能力。客户端通过 `stdio` 与服务器通信，模型发起工具调用后，由 DSH 在本机执行操作并返回结果。
+Claude Code、Cursor、VS Code 等应用可以借助 Guncat Work（DSH）内置的自动电脑操作 MCP 服务器（`@deepseek-ai/dsh-cua-mcp`）获得桌面操作能力。客户端通过 `stdio` 与服务器通信，模型发起工具调用后，由 DSH 在本机执行操作并返回结果。
 
 如果你直接在 DSH 中使用自动电脑操作，请参阅[自动电脑操作](./computer-use.zh.md)。下方第三方客户端配置仅作为互操作示例，不代表 DeepSeek 的背书或支持。
 
@@ -19,9 +19,9 @@ Claude Code、Cursor、VS Code 等应用可以借助 DeepSeek Harness（DSH）�
 ## 安装 `dsh` 命令
 
 1. 安装 DSH 桌面端（或通过 npm 安装 `dsh` 命令行工具）。
-2. 如果使用桌面端，打开应用并在 macOS 的 **DeepSeek Harness** 菜单或 Windows 的**应用**菜单中选择**管理 dsh 命令…**。点击**安装**，如需管理员认证，请按提示完成。
+2. 如果使用桌面端，打开应用并在 macOS 的 **Guncat Work** 菜单或 Windows 的**应用**菜单中选择**管理 dsh 命令…**。点击**安装**，如需管理员认证，请按提示完成。
 
-   ![macOS 的“DeepSeek Harness”菜单和 Windows 的“应用”菜单中的“管理 dsh 命令”](computer-use-install-dsh.zh.png)
+   ![macOS 的“Guncat Work”菜单和 Windows 的“应用”菜单中的“管理 dsh 命令”](computer-use-install-dsh.zh.png)
 
 3. 打开新的终端窗口，检查安装结果：
    - **macOS**：运行 `which dsh`，记下输出的绝对路径（通常为 `/usr/local/bin/dsh`）。

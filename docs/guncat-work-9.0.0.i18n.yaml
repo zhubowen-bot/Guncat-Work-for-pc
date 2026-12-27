@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for guncat-work-9.0.0.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/guncat-work-9.0.0.md
+/guncat-work-9-0-0-based-on-deepseek-harness:
+  en: b4222985f7796a98
+  zh: 342d03b8aafb70b5
+/guncat-work-9-0-0-based-on-deepseek-harness/changes-relative-to-upstream:
+  en: 0917d92ff62359df
+  zh: 0cb45fd7515eeb7a
+/guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use:
+  en: 05694b92a7450775
+  zh: 6c16f0f845e09dd2
+/guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use/focused-commands-for-troubleshooting-not-daily-workflow:
+  en: 130fc5cf22f04f30
+  zh: fa6854bf7481f10b
+/guncat-work-9-0-0-based-on-deepseek-harness/installer-flow-windows-local:
+  en: 829c5e62ba70b7ee
+  zh: eeec383bc4f7f97b
+/guncat-work-9-0-0-based-on-deepseek-harness/installer-flow-windows-local/minimal-launch-check:
+  en: 1913bc90d3fce121
+  zh: 2b90dd4176a6a0fb
+/guncat-work-9-0-0-based-on-deepseek-harness/intentionally-retained:
+  en: 1c6a45f209d4ef4d
+  zh: e02c1037218a625c
+/guncat-work-9-0-0-based-on-deepseek-harness/known-limits:
+  en: d1e85f46f850a89d
+  zh: 88178fd1d35f177a

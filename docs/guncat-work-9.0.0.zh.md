@@ -1,0 +1,78 @@
+# Guncat Work 9.0.0（基于 DeepSeek Harness）
+
+[English](guncat-work-9.0.0.md) | 中文
+
+本分支 `guncat/9.0.0-interactive` 从 `upstream/master`（DeepSeek Harness `0.4.0-rc.1` 源码，提交 `a27af8b272`）重新起步，旧电脑版主分支与 `backup/pre-9.0.0-rollback` 保留不动。日常开发、验证与提交规范见 [AGENTS.md](../AGENTS.md)。
+
+## 相对上游的变化
+
+| 范围 | 改动 | 主要位置 |
+|---|---|---|
+| 交互模式 | 新增内置 preset `interactive`，沿用标准模式的完整工具列表；提示词要求在大多数场景快速、轻量地回答（优先直接回答或联网搜索/读网页），按需自主调用工具，并用 `openui-lang` 围栏输出完整 OpenUI 程序 | `packages/bundle/web-app/presets/interactive.patch.yml`、`packages/bundle/sdk-preset/presets/interactive.patch.yml`、`packages/client/ui-agent-preset` |
+| OpenUI Lang 渲染 | 新增客户端插件，把 `openui-lang` / `openui` 围栏交给官方 `@openuidev/react-lang` + `@openuidev/react-ui` 组件库渲染；支持图表、表格、表单、按钮、Tab、图片、来源列表等官方组件，支持流式渲染；`@ToAssistant` 动作发回当前会话，`@OpenUrl` 打开外部链接；表单状态保存在浏览器 localStorage，并按会话/程序指纹隔离 | `packages/client/ui-interactive` |
+| 品牌 | 侧栏、折叠栏、空白首页改为 Guncat Work 图标与名称；Web 标题、favicon、PWA 图标、Desktop 应用/安装器/tray/欢迎页图标、安装器文案、About/菜单文案改为 Guncat Work；空白首页语气改为通用提问，并去掉“预览版”字样 | `packages/client/ui-guncat-brand`、`apps/web/public`、`apps/desktop/resources`、`apps/desktop/src/locale.ts`、`apps/desktop/scripts/electron-builder-config.mjs` |
+| 隐藏/停用 | 隐藏助手点赞反馈、`/feedback` 命令、账号菜单“意见反馈”、产品埋点与 DeepSeek 聊天导入；关闭桌面端在线更新、强制更新策略、菜单“检查更新”、设置里的更新分组/徽标/更新通道；关闭桌面端首次引导，账号登录与退出登录保留 | `packages/bundle/web-app/cordis.patch.yml`、`packages/client/ui-settings-account`、`packages/client/ui-settings-general`、`apps/desktop/src/main.ts` |
+| 版本与打包 | 工作区包版本统一为 `9.0.0`；unsigned Windows 打包使用本地 unsigned 环境，不再要求或嵌入更新策略，默认应用身份 `com.guncat.work`；补充 VS 18 下 app-cast 的兼容宏与 Windows 同架构打包的 Node 选择 | 各 `package.json`、`apps/desktop/scripts/*`、`packages/computer-use/app-cast/native/build.mjs` |
+| 文档与流程 | 根 README/SAFETY/CONTRIBUTING 与 AGENTS.md 改为 Guncat Work 维护流程；用户指南中可安全替换的产品展示名称改为 Guncat Work | `AGENTS.md`、`README*.md`、`docs/user/` |
+
+<a id="quick-build"></a>
+
+## 快速打包（Windows x64，本机自用）
+
+本分支只维护 Windows x64 无签名本地安装流程，目标是“改必要文件 → 最必要验证 → 打一次包 → 本机实际安装 → 最小启动检查”。
+
+前置环境：Node 24、仓库声明的 pnpm、Git、PowerShell 7、Python、VS Build Tools、Windows SDK 与 .NET SDK。首次使用或依赖变化后执行 `pnpm install --frozen-lockfile`。
+
+```sh
+# Run from the repository root; the script builds what it needs and runs its isolated runtime check
+pnpm run package:desktop:win:x64:unsigned
+```
+
+- 产物输出目录：`apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`。
+- 本机交付副本：复制到 `release/Guncat-Work-9.0.0-setup.exe`（`release/` 在 `.gitignore` 中，不提交）。
+- unsigned 环境由打包脚本内置提供：应用身份 `com.guncat.work`，不读取 `.env.windows`，不要求签名凭据、更新源或强制更新策略，也不生成发布完成记录。
+- 打包命令自身完成所需构建与隔离运行时检查；日常不再单独执行 `pnpm run build`、`test`、`test:snapshot`、`test:coverage`、全量 `typecheck`/`lint`/`duplication` 或 `doc-sync`。只有改动涉及编译面或排查失败时，才补充对应检查。
+- 打包失败时先看 `apps/desktop/.desktop-build/targets/win-x64/` 与 `apps/desktop/.desktop-build/packaging-runs/` 下的日志，定位后修正重打，不以重复全量构建覆盖问题。
+
+### 排查用专项命令（非日常流程）
+
+- `pnpm --dir apps/desktop run test:installer`：安装器专项测试，需要对应构建产物与 Windows 环境。
+- `pnpm run dev:web` / `pnpm run dev:desktop`：本机开发调试界面，不生成安装包。
+- `pnpm dsh web`：使用已构建产物启动 Web UI。
+
+## 安装器流程（Windows 本机）
+
+1. 退出正在运行的 Guncat Work、旧版 DeepSeek Harness 桌面端，以及占用安装目录或 `dsh` 端口的进程。
+2. 如果本机装过失败或损坏的旧测试包（包括更早的 DeepSeek Harness 桌面端），先在 Windows“设置 → 应用”中卸载旧版。保留 `~/.dsh` 用户数据，除非需要干净环境。
+3. 运行 `release/Guncat-Work-9.0.0-setup.exe`，按向导安装。无签名构建如果触发 SmartScreen 提示，选择“更多信息 → 仍要运行”。
+4. 安装完成后启动 Guncat Work，执行下面的最小启动检查。
+
+### 最小启动检查
+
+1. 欢迎/登录窗口出现，标题与品牌为 Guncat Work。
+2. 使用 DeepSeek 账号登录，或在欢迎页配置模型 API Key，进入主界面。
+3. 侧栏、空白首页与“关于 Guncat Work”菜单显示 Guncat Work 名称和图标，不出现 DeepSeek Harness 展示品牌。
+4. 新建会话并选择 `interactive` 预设：发一条普通短问确认正常文本回复；发一条要求界面或表单的问题，确认模型输出 `openui-lang` 围栏时 OpenUI 正常渲染与交互。
+5. 退出并重新启动一次，确认会话仍在、无需重复引导。
+
+只检查与本次改动相关的路径；不要运行完整单元测试、冒烟、覆盖率或重复构建。安装或启动失败时，记录实际报错与对应日志路径，再判断是安装器、打包还是运行时问题。
+
+安装器与打包相关位置：`apps/desktop/installer/`（NSIS 脚本、图标、多语言文案）、`apps/desktop/scripts/electron-builder-config.mjs`、`apps/desktop/scripts/package-target.ts`、`apps/desktop/scripts/prepare-dsh.ts`、`apps/desktop/scripts/desktop-package-environment.mjs`、`apps/desktop/scripts/smoke-runtime.ts`、`apps/desktop/scripts/desktop-build-paths.mjs`、`apps/desktop/src/locale.ts`。
+
+## 有意保留
+
+- DeepSeek 账号登录、退出登录、模型供应商与 DeepSeek 模型名保留（登录必须使用 DeepSeek 账号）。
+- `@deepseek-ai/dsh-*` 内部包名、`dsh` CLI 命令、`dsh://` 协议、`.dsh` 数据目录、`DSH_*` 环境变量保留，避免破坏运行时、插件生态与旧用户数据。
+- 会话、工具、权限、沙箱、插件、Skills、Office 等上游能力保留。
+
+## 已知边界
+
+- Windows 本机安装包为无签名测试/自用产物，SmartScreen 会提示；如需对外分发，应配置品牌发布证书与自己的更新源（当前在线更新已停用）。
+- 在线更新、强制更新策略、“检查更新”菜单与设置里的更新分组/徽标/更新通道已停用；新版本只能手动安装新包升级，不要把这些配置重新加回 unsigned 流程。
+- 助手点赞反馈、`/feedback` 命令、账号菜单“意见反馈”、产品埋点与 DeepSeek 聊天导入入口已隐藏。上游 `docs/user/guide/deepseek-chat-import.md` 指南仍保留作参考，并在开头标注该入口已隐藏。
+- 交互模式渲染依赖助手输出 `openui-lang` 围栏；是否输出完整界面由模型按提示词决定，普通短问仍可能是文本。OpenUI 表单状态只保存在当前浏览器 localStorage，不进入会话日志；清除站点数据会重置表单值。
+- 品牌清理范围是应用自身展示面、根 README/AGENTS、SAFETY/CONTRIBUTING 与主要用户文档的展示。`@deepseek-ai/dsh-*` 内部包名、`dsh` CLI、`dsh://` 协议、`.dsh` 数据目录、`DSH_*` 环境变量、`deepseek-harness` 可执行文件名、登录后打开的 DeepSeek Platform 网页、模型提供方名称，以及上游技术文档（`docs/architecture*`、`docs/development*`、`docs/testing*`、`docs/AGENTS.md` 等）仍可能显示 DeepSeek / DeepSeek Harness 字样；这些属于兼容性与上游归属，不作为遗留品牌清理对象。
+- `docs/user/guide/desktop-uninstall-cleanup.md` 及其清理脚本仍按上游应用标识（`com.deepseek.dsh`）记录卸载路径；本分支应用身份已改为 `com.guncat.work`，实际卸载请以 Windows“设置 → 应用”和安装器行为为准，脚本路径需在单独任务中核对后更新。
+- `docs/user/guide/computer-use-mcp.md` 的菜单文案已改为 Guncat Work，但配套截图仍为上游旧界面。
+- macOS/Linux 打包与签名流程沿用上游脚本，本分支在本机未验证；旧电脑版主分支与 `backup/pre-9.0.0-rollback` 保持不动。
+- 旧版桌面端与测试包的本地数据目录（`~/.dsh` 等）沿用上游路径；升级异常时先卸载旧版并备份 `~/.dsh` 再重试。

@@ -1,26 +1,78 @@
-# Guncat Work 9.0.0（基于 DeepSeek Harness）
+# Guncat Work 9.0.0 (based on DeepSeek Harness)
 
-本分支 `guncat/9.0.0-interactive` 从 `upstream/master`（DeepSeek Harness `0.4.0-rc.1` 源码，提交 `a27af8b272`）重新起步，旧电脑版主分支与 `backup/pre-9.0.0-rollback` 保留不动。
+English | [中文](guncat-work-9.0.0.zh.md)
 
-## 相对上游的变化
+This branch, `guncat/9.0.0-interactive`, starts from `upstream/master` (DeepSeek Harness `0.4.0-rc.1` source, commit `a27af8b272`). The old PC main branch and `backup/pre-9.0.0-rollback` remain untouched. For daily development, validation, and commit rules, see [AGENTS.md](../AGENTS.md).
 
-| 范围 | 改动 | 主要位置 |
+## Changes relative to upstream
+
+| Area | Change | Main locations |
 |---|---|---|
-| 交互模式 | 新增内置 preset `interactive`，沿用标准模式的完整工具列表；提示词要求在大多数场景快速、轻量地回答（优先直接回答或联网搜索/读网页），按需自主调用工具，并用 `openui-lang` 围栏输出完整 OpenUI 程序 | `packages/bundle/web-app/presets/interactive.patch.yml`、`packages/bundle/sdk-preset/presets/interactive.patch.yml`、`packages/client/ui-agent-preset` |
-| OpenUI Lang 渲染 | 新增客户端插件，把 `openui-lang` / `openui` 围栏交给官方 `@openuidev/react-lang` + `@openuidev/react-ui` 组件库渲染；支持图表、表格、表单、按钮、Tab、图片、来源列表等官方组件，支持流式渲染；`@ToAssistant` 动作发回当前会话，`@OpenUrl` 打开外部链接；表单状态保存在浏览器 localStorage，并按会话/程序指纹隔离 | `packages/client/ui-interactive` |
-| 品牌 | 侧栏、折叠栏、空白首页改为 Guncat Work 图标与名称；Web 标题、favicon、PWA 图标、Desktop 应用/安装器/tray/欢迎页图标、安装器文案、About/菜单文案改为 Guncat Work；空白首页语气改为通用提问，并去掉“预览版”字样 | `packages/client/ui-guncat-brand`、`apps/web/public`、`apps/desktop/resources`、`apps/desktop/src/locale.ts`、`apps/desktop/scripts/electron-builder-config.mjs` |
-| 隐藏/停用 | 隐藏 DeepSeek Harness 的助手点赞反馈、/feedback 命令、账号菜单“意见反馈”、产品埋点与 DeepSeek 聊天导入；关闭桌面端在线更新、强制更新策略、菜单“检查更新”、设置里的更新分组/徽标/更新通道；关闭 DSH Desktop 首次引导，账号登录与退出登录保留 | `packages/bundle/web-app/cordis.patch.yml`、`packages/client/ui-settings-account`、`packages/client/ui-settings-general`、`apps/desktop/src/main.ts` |
-| 版本与打包 | 工作区包版本统一为 `9.0.0`；unsigned Windows 打包不再要求或嵌入更新策略，默认应用身份 `com.guncat.work`；补充 VS 18 下 app-cast 的兼容宏 | 各 `package.json`、`apps/desktop/scripts/*`、`packages/computer-use/app-cast/native/build.mjs` |
+| Interactive mode | Adds the built-in `interactive` preset, keeping the standard mode's full tool list. Its prompt asks for fast, lightweight answers in most cases (answer directly or search the Web / read pages first), calls tools autonomously as needed, and outputs a complete OpenUI program in an `openui-lang` fence. | `packages/bundle/web-app/presets/interactive.patch.yml`, `packages/bundle/sdk-preset/presets/interactive.patch.yml`, `packages/client/ui-agent-preset` |
+| OpenUI Lang rendering | Adds a client plugin that renders `openui-lang` / `openui` fences through the official `@openuidev/react-lang` + `@openuidev/react-ui` component libraries. Supports official components such as charts, tables, forms, buttons, tabs, images, and source lists, with streaming output. `@ToAssistant` actions return to the current session; `@OpenUrl` opens external links. Form state stays in browser localStorage, isolated by session and program fingerprint. | `packages/client/ui-interactive` |
+| Branding | Sidebar, rail, and empty home use the Guncat Work icon and name. Web title, favicon, PWA icons, Desktop app/installer/tray/welcome icons, installer copy, and About/menu copy use Guncat Work. Empty-home tone becomes a general question prompt and drops the developer-preview wording. | `packages/client/ui-guncat-brand`, `apps/web/public`, `apps/desktop/resources`, `apps/desktop/src/locale.ts`, `apps/desktop/scripts/electron-builder-config.mjs` |
+| Hidden or disabled | Hides assistant like feedback, the `/feedback` command, the account menu's feedback item, product telemetry, and DeepSeek chat import. Disables desktop online updates, the mandatory-update policy, the Check for Updates menu item, and the update group/badge/channel in Settings. Disables desktop first-run onboarding; account sign-in and sign-out remain. | `packages/bundle/web-app/cordis.patch.yml`, `packages/client/ui-settings-account`, `packages/client/ui-settings-general`, `apps/desktop/src/main.ts` |
+| Version and packaging | Workspace package versions are unified at `9.0.0`. Unsigned Windows packaging uses a local unsigned environment, no longer requires or embeds an update policy, and defaults the application ID to `com.guncat.work`. Adds the VS 18 app-cast compatibility macro and Windows same-architecture packaging Node selection. | `package.json` files, `apps/desktop/scripts/*`, `packages/computer-use/app-cast/native/build.mjs` |
+| Docs and workflow | Root README/SAFETY/CONTRIBUTING and AGENTS.md move to the Guncat Work maintenance workflow. Product display names in user guides change to Guncat Work where facts allow. | `AGENTS.md`, `README*.md`, `docs/user/` |
 
-## 有意保留
+<a id="quick-build"></a>
 
-- DeepSeek 账号登录、退出登录、模型供应商与 DeepSeek 模型名保留（登录必须使用 DeepSeek 账号）。
-- `@deepseek-ai/dsh-*` 内部包名、`dsh` CLI 命令、`dsh://` 协议、`.dsh` 数据目录、`DSH_*` 环境变量保留，避免破坏运行时、插件生态与旧用户数据。
-- 会话、工具、权限、沙箱、插件、Skills、Office、多端同步等上游能力保留。
+## Quick build (Windows x64, local self-use)
 
-## 已知边界
+This branch maintains only the unsigned local Windows x64 installation flow. The goal is: change only necessary files, run the most necessary validation, package once, install locally, and perform a minimal launch check.
 
-- 交互模式渲染依赖助手输出 `openui-lang` 围栏；是否输出完整界面由模型按提示词决定，普通短问仍可能是文本。
-- OpenUI 表单本地状态只保存在当前浏览器，不进入会话日志；清除站点数据会重置表单值。
-- 品牌清理以应用自身展示面为范围；登录后打开的 DeepSeek Platform 网页、模型提供方名称、上游包名仍可能显示 DeepSeek 字样。
-- Windows 本地安装包为无签名测试/自用产物；如需对外分发应配置品牌发布证书与自己的更新源（当前在线更新已停用）。
+Prerequisites: Node 24, the pnpm version declared by the repository, Git, PowerShell 7, Python, VS Build Tools, the Windows SDK, and the .NET SDK. On first use or after dependency changes, run `pnpm install --frozen-lockfile`.
+
+```sh
+# Run from the repository root; the script builds what it needs and runs its isolated runtime check
+pnpm run package:desktop:win:x64:unsigned
+```
+
+- Artifact directory: `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`.
+- Local delivery copy: copy to `release/Guncat-Work-9.0.0-setup.exe` (`release/` is in `.gitignore` and must not be committed).
+- The packaging script supplies the unsigned environment: application ID `com.guncat.work`; it does not read `.env.windows`, requires no signing credentials, update origin, or mandatory-update policy, and writes no release completion record.
+- The packaging command performs the required build and isolated runtime check. Daily work does not separately run `pnpm run build`, `test`, `test:snapshot`, `test:coverage`, full `typecheck`/`lint`/`duplication`, or `doc-sync`. Add the corresponding check only when the change touches the compilation surface or while diagnosing a failure.
+- When packaging fails, read the logs under `apps/desktop/.desktop-build/targets/win-x64/` and `apps/desktop/.desktop-build/packaging-runs/`, fix the cause, and repackage. Do not mask the failure with repeated full builds.
+
+### Focused commands for troubleshooting (not daily workflow)
+
+- `pnpm --dir apps/desktop run test:installer`: installer-specific tests; requires matching build artifacts and a Windows environment.
+- `pnpm run dev:web` / `pnpm run dev:desktop`: local UI development without producing an installer.
+- `pnpm dsh web`: start the Web UI from existing built artifacts.
+
+## Installer flow (Windows local)
+
+1. Quit any running Guncat Work, older DeepSeek Harness desktop app, and processes holding the install directory or the `dsh` port.
+2. If the machine has a failed or broken old test build (including an earlier DeepSeek Harness desktop app), uninstall the old version first through Windows Settings → Apps. Keep `~/.dsh` user data unless a clean environment is required.
+3. Run `release/Guncat-Work-9.0.0-setup.exe` and follow the wizard. If the unsigned build triggers a SmartScreen warning, choose More info → Run anyway.
+4. After installation, launch Guncat Work and perform the minimal launch check below.
+
+### Minimal launch check
+
+1. The welcome/sign-in window appears with the Guncat Work title and brand.
+2. Sign in with a DeepSeek account, or configure a model API key on the welcome page, and enter the main UI.
+3. The sidebar, empty home, and About Guncat Work menu show the Guncat Work name and icon, with no DeepSeek Harness display branding.
+4. Create a session with the `interactive` preset: send a short ordinary question and confirm a normal text reply; send a question asking for an interface or form and confirm that OpenUI renders and responds normally when the model emits an `openui-lang` fence.
+5. Quit and relaunch once; confirm the session remains and onboarding does not repeat.
+
+Check only paths related to the change. Do not run full unit tests, smoke tests, coverage, or repeated builds. If installation or launch fails, record the actual error and the matching log paths, then decide whether the cause is the installer, packaging, or runtime.
+
+Installer and packaging locations: `apps/desktop/installer/` (NSIS scripts, icons, localized copy), `apps/desktop/scripts/electron-builder-config.mjs`, `apps/desktop/scripts/package-target.ts`, `apps/desktop/scripts/prepare-dsh.ts`, `apps/desktop/scripts/desktop-package-environment.mjs`, `apps/desktop/scripts/smoke-runtime.ts`, `apps/desktop/scripts/desktop-build-paths.mjs`, and `apps/desktop/src/locale.ts`.
+
+## Intentionally retained
+
+- DeepSeek account sign-in and sign-out, model providers, and DeepSeek model names remain (sign-in requires a DeepSeek account).
+- Internal `@deepseek-ai/dsh-*` package names, the `dsh` CLI command, the `dsh://` protocol, the `.dsh` data directory, and `DSH_*` environment variables remain to keep the runtime, plugin ecosystem, and existing user data working.
+- Upstream capabilities such as sessions, tools, permissions, sandboxing, plugins, Skills, and Office remain.
+
+## Known limits
+
+- The Windows local installer is an unsigned test/self-use artifact and triggers SmartScreen. Public distribution requires a branded release certificate and your own update source (online updates are currently disabled).
+- Online updates, the mandatory-update policy, the Check for Updates menu, and the update group/badge/channel in Settings are disabled. New versions require manual installation of a new package; do not add these settings back to the unsigned flow.
+- Assistant like feedback, the `/feedback` command, the account menu feedback item, product telemetry, and DeepSeek chat import are hidden. The upstream guide at `docs/user/guide/deepseek-chat-import.md` remains for reference with a note at the top that the entry is hidden.
+- Interactive rendering depends on the assistant emitting an `openui-lang` fence. Whether a full interface appears is up to the model following the prompt; ordinary short questions may still be text. OpenUI form state stays only in the current browser's localStorage and does not enter the session log; clearing site data resets form values.
+- Brand cleanup covers app-facing display, root README/AGENTS, SAFETY/CONTRIBUTING, and display in the main user docs. Internal `@deepseek-ai/dsh-*` package names, the `dsh` CLI, the `dsh://` protocol, the `.dsh` data directory, `DSH_*` environment variables, the `deepseek-harness` executable name, the DeepSeek Platform page opened after sign-in, model provider names, and upstream technical docs (`docs/architecture*`, `docs/development*`, `docs/testing*`, `docs/AGENTS.md`, and others) may still show DeepSeek / DeepSeek Harness. These are retained for compatibility and upstream attribution and are not leftover brand-cleanup targets.
+- `docs/user/guide/desktop-uninstall-cleanup.md` and its cleanup scripts still record uninstall paths for the upstream application ID (`com.deepseek.dsh`). This branch uses application ID `com.guncat.work`; for actual uninstall behavior, follow Windows Settings → Apps and the installer. The script paths need a separate task to verify and update.
+- The menu copy in `docs/user/guide/computer-use-mcp.md` now says Guncat Work, but its screenshots still show the old upstream UI.
+- macOS/Linux packaging and signing flows still use upstream scripts and are not verified on this machine for this branch. The old PC main branch and `backup/pre-9.0.0-rollback` remain untouched.
+- Older desktop apps and test builds keep upstream local data directories (`~/.dsh`, and so on). If an upgrade misbehaves, uninstall the old version, back up `~/.dsh`, and retry.

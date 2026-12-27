@@ -2,22 +2,13 @@
 
 [English](CONTRIBUTING.md) | 中文
 
-感谢你愿意为 DeepSeek Harness 作出贡献！
+Guncat Work 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 fork，维护分支为 `guncat/9.0.0-interactive`。本仓库不使用上游的 GitHub Discussions、Discord 或 Pull Request 流程。
 
-我们深信开源社区的力量，这份信念从项目最初就塑造着 DeepSeek Harness。
+本地维护请遵循 [AGENTS.md](AGENTS.md)：做最小改动，只运行与改动相关的针对性检查，需要时打包安装包、本机实际安装并执行最小启动检查。只汇报实际运行过的命令。
 
-DeepSeek Harness 仍处于早期阶段，并在积极开发中。很抱歉，我们目前无法接受外部 PR（Pull Request）。不过，贡献代码远非帮助本仓库建设的唯一途径。你还可以通过许多其他方式参与进来：
+- 改动保持聚焦；不要把他人的本地修改、发布产物或凭据带入提交。
+- 保留上游归属、许可证文件与 DeepSeek 账号/模型供应商行为。
+- 不要恢复已停用的反馈、埋点、聊天导入或在线更新入口。
+- 随改动更新受影响的文档；fork 行为见 [Guncat Work 9.0.0](docs/guncat-work-9.0.0.zh.md)，流程见 [AGENTS.md](AGENTS.md)。
 
-- 在 GitHub Discussions 中发现并报告问题或 bug：
-  - 为你希望引起团队关注的讨论投票。我们的团队规模很小，可能无法回复每个帖子，但我们会持续关注，并在分配资源时将这些讨论纳入考虑。
-- 为生态系统作出贡献：
-  - 创建令你感兴趣的插件，并分享给其他人：
-    - 为你的 GitHub 项目添加 `dsh-plugin` 话题，让其他人更容易找到你的插件。
-  - 撰写有关 DeepSeek Harness 的博客文章和操作指南。
-  - 回答问题并帮助其他社区成员。
-
-DeepSeek Harness 的设计支持深度定制。我们并不认为官方仓库中的包天然就比社区开发的包更重要。你可以将本仓库看作一种理念、一份官方示例以及一处灵感来源，而不是我们要求社区遵循的方向。
-
-我们已经看到社区中涌现出令人期待的项目，也希望生态系统继续沿着自己的方向发展。
-
-探索未至之境。
+Guncat Work 基于 DeepSeek Harness 构建，上游项目采用 MIT 许可证。见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
