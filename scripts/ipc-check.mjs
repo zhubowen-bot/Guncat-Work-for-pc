@@ -2028,8 +2028,8 @@ await session.saveCodexSettings({
       presetId: 'custom',
       baseUrl: 'https://ocr.example.com/v1',
       apiKey: 'sk-ocr-profile',
-      models: ['glm-4.6v-flash'],
-      model: 'glm-4.6v-flash'
+      models: ['vision-model'],
+      model: 'vision-model'
     }
   ],
   activeProfileId: 'ocr-provider',
@@ -2037,16 +2037,16 @@ await session.saveCodexSettings({
     profileId: 'ocr-provider',
     baseUrl: '',
     apiKey: '',
-    model: 'glm-4.6v-flash',
-    models: ['glm-4.6v-flash']
+    model: '',
+    models: []
   }
 })
 const ocrByProfile = await session.tableOcrConfig('')
 check(
-  '表格识别复用供应商方案（profileId 指定方案的 baseUrl / apiKey / 模型）',
+  '表格识别复用供应商方案（profileId 指定方案的 baseUrl / apiKey / 模型同步）',
   ocrByProfile.baseUrl === 'https://ocr.example.com/v1' &&
     ocrByProfile.apiKey === 'sk-ocr-profile' &&
-    ocrByProfile.model === 'glm-4.6v-flash',
+    ocrByProfile.model === 'vision-model',
   `${ocrByProfile.model} @ ${ocrByProfile.baseUrl}`
 )
 // 键名取自 core 的 Constants（'table_ocr_provider'），不要在这里自己拼字符串

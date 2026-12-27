@@ -185,8 +185,15 @@ const aboutEngine = mod.renderSettings('about', 'engine')
 check('设置·关于 → Codex 引擎：子页带返回入口与状态信息', aboutEngine.includes('返回关于') && aboutEngine.includes('内置 Codex CLI'))
 const ocrHtml = mod.renderSettings('tableocr')
 check(
-  '设置·表格识别：复用供应商方案（不再单独填 Base URL / API Key）',
-  ocrHtml.includes('供应商方案') && ocrHtml.includes('跟随当前启用的供应商') && ocrHtml.includes('识别模型') && !ocrHtml.includes('<label>Base URL</label>') && !ocrHtml.includes('<label>API Key</label>')
+  '设置·表格识别：复用供应商方案（地址 / Key / 模型都同步，不再单独填写）',
+  ocrHtml.includes('供应商方案') &&
+    ocrHtml.includes('跟随当前启用的供应商') &&
+    ocrHtml.includes('识别模型') &&
+    ocrHtml.includes('跟随方案当前模型（deepseek-flash）') &&
+    !ocrHtml.includes('<label>Base URL</label>') &&
+    !ocrHtml.includes('<label>API Key</label>') &&
+    !ocrHtml.includes('glm-4.6v') &&
+    !ocrHtml.includes('例如：')
 )
 const voiceHtml = mod.renderSettings('voice')
 check('设置·语音：自动朗读使用胶囊开关行', voiceHtml.includes('设置') || (voiceHtml.includes('自动朗读') && voiceHtml.includes('settings-toggle__track') && !voiceHtml.includes('type="checkbox" checked="" class')))
@@ -255,10 +262,20 @@ const withProfile = mod.normalizeCodexSettings({
   personalInstructions: '始终用简体中文回答。'
 })
 check('规整后当前方案正确', mod.activeCodexProfile(withProfile)?.id === 'p1')
-const ocrDefault = mod.tableOcrProfile(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: '', baseUrl: '', apiKey: '', model: 'glm-4.6v-flash', models: [] } }))
+const ocrDefault = mod.tableOcrProfile(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: '', baseUrl: '', apiKey: '', model: '', models: [] } }))
 check('表格识别未指定方案时跟随当前启用的供应商', ocrDefault?.id === 'p1')
-const ocrPinned = mod.tableOcrProfile(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: 'missing', baseUrl: '', apiKey: '', model: 'glm-4.6v-flash', models: [] } }))
+const ocrPinned = mod.tableOcrProfile(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: 'missing', baseUrl: '', apiKey: '', model: '', models: [] } }))
 check('表格识别指定的方案找不到时回退当前方案', ocrPinned?.id === 'p1')
+check('表格识别模型：未指定时跟随方案的当前模型', mod.tableOcrModel(withProfile) === 'deepseek-flash')
+check(
+  '表格识别模型：显式选方案列表里的模型时生效，不在列表里则回退方案当前模型',
+  mod.tableOcrModel(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: '', baseUrl: '', apiKey: '', model: 'deepseek-v4-pro', models: [] } })) === 'deepseek-v4-pro' &&
+    mod.tableOcrModel(mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: '', baseUrl: '', apiKey: '', model: 'old-model', models: [] } })) === 'deepseek-flash'
+)
+check(
+  '旧默认 glm-4.6v-flash 迁移为空（不再作为默认模型）',
+  mod.normalizeCodexSettings({ ...withProfile, tableOcr: { profileId: '', baseUrl: '', apiKey: '', model: 'glm-4.6v-flash', models: ['glm-4.6v-flash'] } }).tableOcr.model === ''
+)
 const toml = mod.buildCodexConfigToml(withProfile)
 check('config.toml：自定义 provider「guncat」', toml.includes('model_provider = "guncat"') && toml.includes('[model_providers.guncat]'))
 check('config.toml：原生 responses + requires_openai_auth', toml.includes('wire_api = "responses"') && toml.includes('requires_openai_auth = true'))

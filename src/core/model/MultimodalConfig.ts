@@ -1,4 +1,4 @@
-// 多模态配置 (默认使用智谱 GLM-4.6V-Flash)
+// 多模态配置 (旧版附件解析用；不再预设默认模型)
 import { Constants } from '../common/Constants';
 
 export class MultimodalConfig {
@@ -11,7 +11,7 @@ export class MultimodalConfig {
     let cfg: MultimodalConfig = new MultimodalConfig();
     cfg.baseUrl = Constants.DEFAULT_MM_BASE_URL;
     cfg.apiKey = '';
-    cfg.model = Constants.DEFAULT_MM_MODEL;
+    cfg.model = '';
     cfg.preparseEnabled = false;
     return cfg;
   }

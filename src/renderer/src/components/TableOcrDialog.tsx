@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react'
 import type { TableOcrImageDto, TableOcrResultDto } from '@ipc/contract'
 import { useStore } from '../store'
-import { tableOcrProfile } from '@core/model/CodexProfile'
+import { tableOcrModel, tableOcrProfile } from '@core/model/CodexProfile'
 import { DropSelect } from './DropSelect'
 import { IconClose, IconCopy, IconImage, IconTable } from '../icons'
 
@@ -175,10 +175,11 @@ export function TableOcrDialog() {
   const [busy, setBusy] = useState(false)
 
   const ocr = settings?.codex?.tableOcr
-  // 复用供应商方案：下拉里列出当前识别模型 + 所选方案的模型列表，可直接切换
+  // 模型列表直接来自所选供应商方案（与「供应商与模型」同步），识别模型默认取方案的当前模型
   const ocrProfile = settings?.codex !== undefined && settings?.codex !== null ? tableOcrProfile(settings.codex) : undefined
+  const resolvedModel = settings?.codex !== undefined && settings?.codex !== null ? tableOcrModel(settings.codex) : ''
   const models: Array<{ id: string; label: string }> = []
-  for (const raw of [ocr?.model ?? '', ...(ocrProfile?.models ?? []), ...(ocr?.models ?? [])]) {
+  for (const raw of [...(ocrProfile?.models ?? []), ocr?.model ?? '', resolvedModel]) {
     const name = raw.trim()
     if (name !== '' && !models.some((o) => o.id === name)) {
       models.push({ id: name, label: name })
@@ -193,7 +194,9 @@ export function TableOcrDialog() {
     setResult(null)
     setImage(null)
     const saved = settings?.prefs?.[PREF_MODEL] ?? ''
-    setModel(saved !== '' ? saved : (models[0]?.id ?? ''))
+    const savedValid = saved !== '' && models.some((o) => o.id === saved)
+    const preferred = models.some((o) => o.id === resolvedModel) ? resolvedModel : (models[0]?.id ?? '')
+    setModel(savedValid ? saved : preferred)
     // models 每次渲染都是新数组，这里只依赖打开状态与保存值
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])

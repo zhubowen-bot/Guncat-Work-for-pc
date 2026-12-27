@@ -1,5 +1,5 @@
 // MultimodalService: 文件解析 (对齐 web 版本 parseFileWithMultimodal)
-// 默认使用智谱 GLM-4.6V-Flash, 支持图片 / 文本 / PDF / 文档
+// 旧版附件解析服务（不再预设默认模型；模型由配置提供），支持图片 / 文本 / PDF / 文档
 import { http } from '@kit.NetworkKit';
 import { MultimodalConfig } from '../model/MultimodalConfig';
 import { Constants } from '../common/Constants';
@@ -77,7 +77,7 @@ export class MultimodalService {
     let url: string = baseUrl + Constants.CHAT_COMPLETIONS_PATH;
     let model: string = config.model;
     if (model === '') {
-      model = Constants.DEFAULT_MM_MODEL;
+      throw new Error('未配置多模态解析模型');
     }
 
     let dataUrl: string = 'data:' + fileType + ';base64,' + arrayBufferToBase64(fileBuffer);

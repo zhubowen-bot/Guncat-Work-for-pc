@@ -54,14 +54,18 @@ export const CODEX_WEBSEARCH_OPTIONS: Array<{ id: string; label: string; hint: s
 ];
 
 export function defaultTableOcrConfig(): CodexOcrConfigDto {
+  // 表格识别不再有独立的默认模型：model 为空表示「跟随所选供应商方案的当前模型」
   return {
     profileId: '',
-    baseUrl: Constants.DEFAULT_MM_BASE_URL,
+    baseUrl: '',
     apiKey: '',
-    model: Constants.DEFAULT_MM_MODEL,
-    models: [Constants.DEFAULT_MM_MODEL]
+    model: '',
+    models: []
   };
 }
+
+/** 旧版默认的视觉模型名：仅用于从旧配置迁移时清掉，不再作为默认值使用 */
+const LEGACY_OCR_MODEL = 'glm-4.6v-flash';
 
 /**
  * 表格识别复用的供应商方案：指定了 profileId 用它（找不到时回退当前启用方案），
@@ -76,6 +80,20 @@ export function tableOcrProfile(settings: CodexSettingsDto): CodexProfileDto | u
     }
   }
   return activeCodexProfile(settings);
+}
+
+/**
+ * 表格识别实际使用的模型：显式指定且仍在所选方案的模型列表里 → 用它；
+ * 否则跟随所选方案的当前模型（模型与供应商方案保持同步，不再单独维护一份默认模型）。
+ */
+export function tableOcrModel(settings: CodexSettingsDto): string {
+  const profile = tableOcrProfile(settings);
+  const ocrModel = (settings.tableOcr?.model ?? '').trim();
+  const models = profile?.models ?? [];
+  if (ocrModel !== '' && (models.length === 0 || models.indexOf(ocrModel) >= 0)) {
+    return ocrModel;
+  }
+  return profile?.model ?? ocrModel;
 }
 
 export function defaultCodexSettings(): CodexSettingsDto {
@@ -163,24 +181,19 @@ export function normalizeCodexSettings(
   const tier = InteractiveTiers.normalize(
     typeof src.interactiveTier === 'string' ? src.interactiveTier : base.interactiveTier
   );
+  const rawOcrModel = typeof src.tableOcr?.model === 'string' ? src.tableOcr.model.trim() : '';
+  const ocrModel = rawOcrModel === LEGACY_OCR_MODEL ? '' : rawOcrModel;
+  const ocrModels = cleanModels(src.tableOcr?.models).filter((m) => m !== LEGACY_OCR_MODEL);
+  if (ocrModel !== '' && ocrModels.indexOf(ocrModel) < 0) {
+    ocrModels.unshift(ocrModel);
+  }
   const ocr: CodexOcrConfigDto = {
     profileId: typeof src.tableOcr?.profileId === 'string' ? src.tableOcr.profileId.trim() : '',
-    baseUrl:
-      typeof src.tableOcr?.baseUrl === 'string' && src.tableOcr.baseUrl.trim() !== ''
-        ? src.tableOcr.baseUrl.trim()
-        : base.tableOcr.baseUrl,
+    baseUrl: typeof src.tableOcr?.baseUrl === 'string' ? src.tableOcr.baseUrl.trim() : '',
     apiKey: typeof src.tableOcr?.apiKey === 'string' ? src.tableOcr.apiKey.trim() : '',
-    model:
-      typeof src.tableOcr?.model === 'string' && src.tableOcr.model.trim() !== ''
-        ? src.tableOcr.model.trim()
-        : base.tableOcr.model,
-    models: cleanModels(src.tableOcr?.models)
+    model: ocrModel,
+    models: ocrModels
   };
-  if (ocr.models.length === 0) {
-    ocr.models = [ocr.model];
-  } else if (ocr.models.indexOf(ocr.model) < 0) {
-    ocr.models.unshift(ocr.model);
-  }
   return {
     profiles,
     activeProfileId,

@@ -92,7 +92,7 @@ import { UsagePricing } from '@core/usage/UsagePricing'
 import { UsageDayDetailView } from '@core/usage/UsageLedger'
 import { image } from '@core/platform/kit/ImageKit'
 import { CodexService, type CodexUsageRecord } from '../codex/CodexService'
-import { activeCodexProfile, tableOcrProfile } from '@core/model/CodexProfile'
+import { activeCodexProfile, tableOcrModel, tableOcrProfile } from '@core/model/CodexProfile'
 
 import type {
   AgentDto,
@@ -3702,12 +3702,12 @@ export class SessionManager {
     const ocr = settings.tableOcr
     const cfg: MultimodalConfig = MultimodalConfig.default()
     cfg.preparseEnabled = false
-    // 1) 复用供应商方案（表格识别不再单独维护 Base URL / API Key）
+    // 1) 复用供应商方案（地址、密钥、模型都跟着「供应商与模型」走，不再单独维护）
     const profile = tableOcrProfile(settings)
     if (profile !== undefined && profile.baseUrl.trim() !== '' && profile.apiKey.trim() !== '') {
       cfg.baseUrl = profile.baseUrl
       cfg.apiKey = profile.apiKey
-      cfg.model = wanted !== '' ? wanted : ocr.model || profile.model
+      cfg.model = wanted !== '' ? wanted : tableOcrModel(settings) || profile.model
       return cfg
     }
     // 2) 旧版独立表格识别配置（升级前填过 apiKey 的仍可用）
@@ -3727,7 +3727,7 @@ export class SessionManager {
       cfg.model = wanted !== '' ? wanted : (ocr.model || mm.model)
       return cfg
     }
-    throw new Error('请先在「设置 → 表格识别」选择供应商方案并填写识别模型（或先在「供应商与模型」里配置 API Key）')
+    throw new Error('请先在「设置 → 表格识别」选择供应商方案（或先在「供应商与模型」里配置 API Key 与模型）')
   }
 
   /**

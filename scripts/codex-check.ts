@@ -65,10 +65,10 @@ async function main(): Promise<void> {
     interactiveTier: 'lite',
     tableOcr: {
       profileId: '',
-      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      baseUrl: '',
       apiKey: '',
-      model: 'glm-4.6v-flash',
-      models: ['glm-4.6v-flash']
+      model: '',
+      models: []
     },
     personalInstructions: '始终用简体中文回答。'
   })

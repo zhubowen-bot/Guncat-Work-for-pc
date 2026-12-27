@@ -436,6 +436,22 @@ export function CodexSettings({
           model: serverCodex.tableOcr?.model ?? defaultTableOcrConfig().model
         }
       : null)
+  // 表格识别的模型列表直接来自所选供应商方案（与「供应商与模型」同步，没有独立默认模型）
+  const ocrProfile = codex !== null ? tableOcrProfile(codex) : undefined
+  const ocrProfileModels = ocrProfile?.models ?? []
+  const ocrModelOptions = [
+    {
+      value: '',
+      label: ocrProfile?.model !== undefined && ocrProfile?.model !== '' ? `跟随方案当前模型（${ocrProfile.model}）` : '跟随方案当前模型'
+    },
+    ...ocrProfileModels
+      .filter((m) => m !== '' && m !== ocrProfile?.model)
+      .map((m) => ({ value: m, label: m }))
+  ]
+  const ocrModelValue =
+    ocrState !== null && ocrState.model !== '' && ocrModelOptions.some((o) => o.value === ocrState.model)
+      ? ocrState.model
+      : ''
 
   const categories = useMemo(() => {
     const set = new Set<string>()
@@ -984,8 +1000,8 @@ export function CodexSettings({
                       <div>
                         <div className="settings-card__title">表格识别模型</div>
                         <div className="settings-card__desc">
-                          复用「供应商与模型」里配置的 Base URL 与 API Key，不再单独填写；识别请求走 OpenAI 兼容的
-                          /chat/completions。
+                          直接复用「供应商与模型」里配置的供应商方案（地址、API Key、模型列表），不再单独填写；识别请求走
+                          OpenAI 兼容的 /chat/completions。
                         </div>
                       </div>
                     </div>
@@ -1005,21 +1021,25 @@ export function CodexSettings({
                           ariaLabel="供应商方案"
                         />
                         <div className="field__hint">
-                          {tableOcrProfile(codex) !== undefined && tableOcrProfile(codex)?.apiKey !== ''
-                            ? `将使用「${tableOcrProfile(codex)?.name}」的 ${tableOcrProfile(codex)?.baseUrl}`
+                          {ocrProfile !== undefined && ocrProfile.apiKey !== ''
+                            ? `将使用「${ocrProfile.name}」的 ${ocrProfile.baseUrl}`
                             : '所选方案还没填 API Key：请先在「供应商与模型」里补上。'}
                         </div>
                       </div>
                       <div className="field">
                         <label>识别模型</label>
-                        <input
-                          value={ocrState.model}
-                          spellCheck={false}
-                          placeholder="例如：glm-4.6v-flash"
-                          onChange={(e) => setOcrDraft({ ...ocrState, model: e.target.value })}
+                        <DropSelect
+                          value={ocrModelValue}
+                          options={ocrModelOptions}
+                          onChange={(v) => setOcrDraft({ ...ocrState, model: v })}
+                          ariaLabel="识别模型"
                         />
                         <div className="field__hint">
-                          填所选方案下支持图片输入的模型名称；输入区的表格识别对话框会列出该方案的模型供切换。
+                          {ocrProfile === undefined
+                            ? '还没有供应商方案：请先在「供应商与模型」里添加方案。'
+                            : ocrProfileModels.length === 0 && ocrProfile.model === ''
+                              ? '所选方案还没有填写模型：请先在「供应商与模型」里补上。'
+                              : '模型与「供应商与模型」同步：默认跟随方案当前模型，也可从该方案的模型列表里选一个支持图片输入的模型。'}
                         </div>
                       </div>
                       <div className="settings-actions">
@@ -1027,12 +1047,11 @@ export function CodexSettings({
                           type="button"
                           className="btn btn--primary"
                           onClick={() => {
-                            const model = ocrState.model.trim()
                             void quickApply({
                               tableOcr: {
                                 profileId: ocrState.profileId,
-                                model,
-                                models: model === '' ? [] : [model],
+                                model: ocrState.model,
+                                models: [],
                                 baseUrl: '',
                                 apiKey: ''
                               }

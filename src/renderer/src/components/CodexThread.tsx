@@ -9,6 +9,7 @@ import { GuncatUiTrailer } from '@core/common/GuncatUiRuntime'
 import { Markdown } from './Markdown'
 import { GuncatUiBlock } from '../guncat-ui/GuncatUiBlock'
 import { CodexApprovalCard } from './CodexApprovalCard'
+import { stampReplyForCopy } from './AigcBadge'
 import { APP_ICON_SRC } from './AgentGlyph'
 import { useStore, modeHint } from '../store'
 import {
@@ -422,7 +423,8 @@ function AssistantMessageView({
             className="cx-iconbtn"
             title="复制回答"
             onClick={() => {
-              void navigator.clipboard.writeText(body)
+              // AIGC 开关打开时复制纯文本末尾追加「AI生成」（关闭时原文复制）
+              void navigator.clipboard.writeText(stampReplyForCopy(body, false, aigcEnabled))
               setCopied(true)
               window.setTimeout(() => setCopied(false), 1500)
             }}

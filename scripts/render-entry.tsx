@@ -26,6 +26,7 @@ import {
   codexModelReasoningLevels,
   defaultCodexSettings,
   normalizeCodexSettings,
+  tableOcrModel,
   tableOcrProfile
 } from '@core/model/CodexProfile'
 import { InteractiveTiers } from '@core/common/InteractiveTiers'
@@ -84,10 +85,10 @@ const SAMPLE_CODEX: CodexSettingsDto = {
   interactiveTier: 'expert',
   tableOcr: {
     profileId: '',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    apiKey: 'sk-ocr',
-    model: 'glm-4.6v-flash',
-    models: ['glm-4.6v-flash']
+    baseUrl: '',
+    apiKey: '',
+    model: '',
+    models: []
   },
   personalInstructions: ''
 }
@@ -97,9 +98,9 @@ const SAMPLE_SETTINGS: AppSettingsDto = {
   apiProfiles: [],
   currentApiProfileId: '',
   multimodalConfig: {
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    baseUrl: '',
     apiKey: '',
-    model: 'glm-4.6v-flash',
+    model: '',
     preparseEnabled: false
   },
   flags: {},
@@ -329,5 +330,6 @@ export {
   codexModelReasoningLevels,
   defaultCodexSettings,
   normalizeCodexSettings,
+  tableOcrModel,
   tableOcrProfile
 }

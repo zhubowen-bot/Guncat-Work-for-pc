@@ -42,9 +42,8 @@ export class Constants {
   static readonly PRESET_OPENAI_RESPONSES_BASE_URL: string = 'https://api.openai.com/v1';
   static readonly PRESET_ANTHROPIC_BASE_URL: string = 'https://api.anthropic.com/v1';
 
-  // Default multimodal model
+  // 旧版多模态解析的默认 Base URL（仅在旧配置没有填地址时兜底；不再有默认模型）
   static readonly DEFAULT_MM_BASE_URL: string = 'https://open.bigmodel.cn/api/paas/v4';
-  static readonly DEFAULT_MM_MODEL: string = 'glm-4.6v-flash';
 
   // API endpoints
   static readonly CHAT_COMPLETIONS_PATH: string = '/chat/completions';

@@ -75,12 +75,12 @@ export class TableOcrService {
     }
     let baseUrl: string = config.baseUrl.replace(/\/+$/, '');
     if (baseUrl === '') {
-      baseUrl = 'https://open.bigmodel.cn/api/paas/v4';
+      throw new Error('未配置 Base URL：请在「设置 → 表格识别」选择供应商方案');
     }
     let url: string = baseUrl + '/chat/completions';
     let model: string = config.model;
     if (model === '') {
-      model = 'glm-4.6v-flash';
+      throw new Error('未指定识别模型：请在「设置 → 表格识别」选择供应商与模型');
     }
 
     let dataUrl: string = 'data:' + imageData.mimeType + ';base64,' +

@@ -1,4 +1,4 @@
-// ReleaseNotesPanel: 设置 →「系统」→「更新日志」的列表 / 详情两态视图。
+// ReleaseNotesPanel: 设置 →「关于 Guncat Work」→「更新日志」的列表 / 详情两态视图。
 //
 // 列表顺序完全由 core/common/ReleaseNotes.ts 的固定数组决定（从新到旧，不排序、不按当前版本过滤）。
 // 发布说明正文是随包的 resources/releases/*.md，运行时经 app://guncat/res/releases/ 读取
