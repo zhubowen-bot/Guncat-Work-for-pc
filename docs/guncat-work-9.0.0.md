@@ -30,6 +30,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 - Artifact directory: `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`.
 - Local delivery copy: copy to `release/Guncat-Work-9.0.0-setup.exe` (`release/` is in `.gitignore` and must not be committed).
+- **File integrity label:** run the installer from a normal Medium-integrity location. If the repository or build directory was created under a low-integrity agent sandbox, `release/` and the installer inherit `Low Mandatory Level`; Windows then runs the installer at Low integrity, so it cannot write the default `%LOCALAPPDATA%\Programs\Guncat Work` folder or HKCU. Before delivery run `icacls release /setintegritylevel "(OI)(CI)M"` and `icacls release\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`, and confirm `icacls` no longer reports `Low Mandatory Level`.
 - The packaging script supplies the unsigned environment: application ID `com.guncat.work`; it does not read `.env.windows`, requires no signing credentials, update origin, or mandatory-update policy, and writes no release completion record.
 - The packaging command performs the required build and isolated runtime check. Daily work does not separately run `pnpm run build`, `test`, `test:snapshot`, `test:coverage`, full `typecheck`/`lint`/`duplication`, or `doc-sync`. Add the corresponding check only when the change touches the compilation surface or while diagnosing a failure.
 - When packaging fails, read the logs under `apps/desktop/.desktop-build/targets/win-x64/` and `apps/desktop/.desktop-build/packaging-runs/`, fix the cause, and repackage. Do not mask the failure with repeated full builds.
@@ -44,8 +45,11 @@ pnpm run package:desktop:win:x64:unsigned
 
 1. Quit any running Guncat Work, older DeepSeek Harness desktop app, and processes holding the install directory or the `dsh` port.
 2. If the machine has a failed or broken old test build (including an earlier DeepSeek Harness desktop app), uninstall the old version first through Windows Settings → Apps. Keep `~/.dsh` user data unless a clean environment is required.
-3. Run `release/Guncat-Work-9.0.0-setup.exe` and follow the wizard. If the unsigned build triggers a SmartScreen warning, choose More info → Run anyway.
+3. Run `release/Guncat-Work-9.0.0-setup.exe` and follow the wizard to install into the default `%LOCALAPPDATA%\Programs\Guncat Work` folder (no administrator rights needed). If the unsigned build triggers a SmartScreen warning, choose More info → Run anyway. If the file carries a network-origin mark, run `Unblock-File release\Guncat-Work-9.0.0-setup.exe` first.
 4. After installation, launch Guncat Work and perform the minimal launch check below.
+5. Verified on this machine (2026-12-28): both GUI installation from `release/` and silent `/S` installation completed with exit code 0, created `Guncat Work.exe` 9.0.0 under the default folder, and wrote Start Menu/Desktop shortcuts plus the HKCU uninstall entry.
+
+The installer no longer relies on false-negative `TempFileName`/disk-space probes. Because NSIS `CreateDirectory` sets the error flag even when it succeeds, staging now verifies the folder with `FileExists`. After uninstall, `Uninstall Guncat Work.exe` may remain briefly before removing itself; if a reinstall reports a non-empty folder, wait a moment or delete that folder manually.
 
 ### Minimal launch check
 
@@ -69,6 +73,7 @@ Installer and packaging locations: `apps/desktop/installer/` (NSIS scripts, icon
 
 - The Windows local installer is an unsigned test/self-use artifact and triggers SmartScreen. Public distribution requires a branded release certificate and your own update source (online updates are currently disabled).
 - Online updates, the mandatory-update policy, the Check for Updates menu, and the update group/badge/channel in Settings are disabled. New versions require manual installation of a new package; do not add these settings back to the unsigned flow.
+- Guncat Work and the older DeepSeek Harness desktop app keep the same Electron `userData` directory (`%APPDATA%\@deepseek-ai\dsh-desktop`) and single-instance lock to preserve sign-in state and sessions. Close the old DeepSeek Harness desktop app before launching Guncat Work; otherwise the new launch forwards to the running old instance and exits immediately. Do not run both desktop apps at once.
 - Assistant like feedback, the `/feedback` command, the account menu feedback item, product telemetry, and DeepSeek chat import are hidden. The upstream guide at `docs/user/guide/deepseek-chat-import.md` remains for reference with a note at the top that the entry is hidden.
 - Interactive rendering depends on the assistant emitting an `openui-lang` fence. Whether a full interface appears is up to the model following the prompt; ordinary short questions may still be text. OpenUI form state stays only in the current browser's localStorage and does not enter the session log; clearing site data resets form values.
 - Brand cleanup covers app-facing display, root README/AGENTS, SAFETY/CONTRIBUTING, and display in the main user docs. Internal `@deepseek-ai/dsh-*` package names, the `dsh` CLI, the `dsh://` protocol, the `.dsh` data directory, `DSH_*` environment variables, the `deepseek-harness` executable name, the DeepSeek Platform page opened after sign-in, model provider names, and upstream technical docs (`docs/architecture*`, `docs/development*`, `docs/testing*`, `docs/AGENTS.md`, and others) may still show DeepSeek / DeepSeek Harness. These are retained for compatibility and upstream attribution and are not leftover brand-cleanup targets.

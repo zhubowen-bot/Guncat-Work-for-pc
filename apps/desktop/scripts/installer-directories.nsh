@@ -112,7 +112,8 @@ Var dshRecoveryStopped
   StrCpy $dshRecoveryStopped ""
   ClearErrors
   CreateDirectory $dshNewDirectory
-  ${If} ${Errors}
+  ; NSIS 3 sets the error flag for CreateDirectory even when the folder is created.
+  ${IfNot} ${FileExists} "$dshNewDirectory\*.*"
     SetErrorLevel 2
     Quit
   ${EndIf}

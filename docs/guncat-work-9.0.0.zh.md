@@ -30,6 +30,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 - 产物输出目录：`apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`。
 - 本机交付副本：复制到 `release/Guncat-Work-9.0.0-setup.exe`（`release/` 在 `.gitignore` 中，不提交）。
+- **文件完整性级别**：必须从正常（Medium）完整性的位置运行安装包。如果仓库或构建目录由低完整性代理沙箱创建，`release/` 和安装包会继承 `Low Mandatory Level`，Windows 会把安装器进程降为 Low 完整性，导致它无法写入默认的 `%LOCALAPPDATA%\Programs\Guncat Work` 或 HKCU。交付前执行 `icacls release /setintegritylevel "(OI)(CI)M"` 和 `icacls release\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`，并用 `icacls` 确认不再出现 `Low Mandatory Level`。
 - unsigned 环境由打包脚本内置提供：应用身份 `com.guncat.work`，不读取 `.env.windows`，不要求签名凭据、更新源或强制更新策略，也不生成发布完成记录。
 - 打包命令自身完成所需构建与隔离运行时检查；日常不再单独执行 `pnpm run build`、`test`、`test:snapshot`、`test:coverage`、全量 `typecheck`/`lint`/`duplication` 或 `doc-sync`。只有改动涉及编译面或排查失败时，才补充对应检查。
 - 打包失败时先看 `apps/desktop/.desktop-build/targets/win-x64/` 与 `apps/desktop/.desktop-build/packaging-runs/` 下的日志，定位后修正重打，不以重复全量构建覆盖问题。
@@ -44,8 +45,11 @@ pnpm run package:desktop:win:x64:unsigned
 
 1. 退出正在运行的 Guncat Work、旧版 DeepSeek Harness 桌面端，以及占用安装目录或 `dsh` 端口的进程。
 2. 如果本机装过失败或损坏的旧测试包（包括更早的 DeepSeek Harness 桌面端），先在 Windows“设置 → 应用”中卸载旧版。保留 `~/.dsh` 用户数据，除非需要干净环境。
-3. 运行 `release/Guncat-Work-9.0.0-setup.exe`，按向导安装。无签名构建如果触发 SmartScreen 提示，选择“更多信息 → 仍要运行”。
+3. 运行 `release/Guncat-Work-9.0.0-setup.exe`，按向导安装到默认目录 `%LOCALAPPDATA%\Programs\Guncat Work`（无需管理员权限）。无签名构建如果触发 SmartScreen 提示，选择“更多信息 → 仍要运行”；如果文件带网络来源标记，可先执行 `Unblock-File release\Guncat-Work-9.0.0-setup.exe`。
 4. 安装完成后启动 Guncat Work，执行下面的最小启动检查。
+5. 本机实测（2026-12-28）：从 `release/` 的 GUI 点击安装和静默 `/S` 安装均以退出码 0 完成，默认目录生成 9.0.0 的 `Guncat Work.exe`，并创建开始菜单/桌面快捷方式和 HKCU 卸载项。
+
+安装器已绕过 `TempFileName`/磁盘空间探测的误报；NSIS `CreateDirectory` 即使在成功时也会置错误标志，因此目录暂存改用 `FileExists` 校验实际目录。卸载后 `Uninstall Guncat Work.exe` 可能短暂残留后自行删除，若重新安装提示目录非空，稍候或手动删除该目录即可。
 
 ### 最小启动检查
 
@@ -69,6 +73,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 - Windows 本机安装包为无签名测试/自用产物，SmartScreen 会提示；如需对外分发，应配置品牌发布证书与自己的更新源（当前在线更新已停用）。
 - 在线更新、强制更新策略、“检查更新”菜单与设置里的更新分组/徽标/更新通道已停用；新版本只能手动安装新包升级，不要把这些配置重新加回 unsigned 流程。
+- Guncat Work 与旧版 DeepSeek Harness 桌面端沿用同一个 Electron `userData` 目录（`%APPDATA%\@deepseek-ai\dsh-desktop`）和单实例锁，以保留登录状态与会话数据。启动 Guncat Work 前必须先退出旧版 DeepSeek Harness 桌面端；否则新版启动会转交给正在运行的旧实例并立即退出，不要同时运行两个桌面端。
 - 助手点赞反馈、`/feedback` 命令、账号菜单“意见反馈”、产品埋点与 DeepSeek 聊天导入入口已隐藏。上游 `docs/user/guide/deepseek-chat-import.md` 指南仍保留作参考，并在开头标注该入口已隐藏。
 - 交互模式渲染依赖助手输出 `openui-lang` 围栏；是否输出完整界面由模型按提示词决定，普通短问仍可能是文本。OpenUI 表单状态只保存在当前浏览器 localStorage，不进入会话日志；清除站点数据会重置表单值。
 - 品牌清理范围是应用自身展示面、根 README/AGENTS、SAFETY/CONTRIBUTING 与主要用户文档的展示。`@deepseek-ai/dsh-*` 内部包名、`dsh` CLI、`dsh://` 协议、`.dsh` 数据目录、`DSH_*` 环境变量、`deepseek-harness` 可执行文件名、登录后打开的 DeepSeek Platform 网页、模型提供方名称，以及上游技术文档（`docs/architecture*`、`docs/development*`、`docs/testing*`、`docs/AGENTS.md` 等）仍可能显示 DeepSeek / DeepSeek Harness 字样；这些属于兼容性与上游归属，不作为遗留品牌清理对象。

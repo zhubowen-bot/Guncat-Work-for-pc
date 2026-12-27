@@ -84,6 +84,8 @@ pnpm run package:desktop:win:x64:unsigned
 ```
 
 - `package:desktop:win:x64:unsigned` 使用内置本地 unsigned 环境：应用身份 `com.guncat.work`，不读取 `.env.windows`，不需要签名凭据、更新源或强制更新策略，也不生成发布完成记录。
+- 如果仓库或 `.desktop-build` 被代理沙箱标记为 `Low Mandatory Level`，`release/` 产物也会是 Low，安装器会以 Low 完整性运行并无法写入默认程序目录；交付前执行 `icacls release /setintegritylevel "(OI)(CI)M"` 与 `icacls release\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`，并用 `icacls` 确认不再显示 Low。
+- Guncat Work 与旧版 DeepSeek Harness 共享 `%APPDATA%\@deepseek-ai\dsh-desktop` 的 userData 与单实例锁；启动新版前先退出旧版桌面端，不要同时运行两个桌面端。
 - 安装包输出在 `.desktop-build/` 与 `release/` 中，均不入库；不要把安装包、日志或构建缓存加入提交。
 - 安装或启动失败时，先看 `.desktop-build/targets/win-x64/`、`apps/desktop/.desktop-build/packaging-runs/` 与安装器日志，定位后再重打；不要用重复全量构建或冒烟覆盖问题。
 - 该流程不运行完整单元测试、快照、覆盖率、全量类型检查、lint 或重复构建；安装器专项测试只在排查安装器缺陷时使用。

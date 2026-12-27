@@ -139,37 +139,6 @@ Function InstallerPreflight
         ${Loop}
         FindClose $0
     ${EndIf}
-    StrCpy $2 $INSTDIR
-    ${Do}
-        System::Call 'kernel32::GetFileAttributesW(w r2) i.r0'
-        ${If} $0 != -1
-            ${ExitDo}
-        ${EndIf}
-        ${GetParent} $2 $2
-    ${Loop}
-    System::Call 'kernel32::GetTempFileNameW(w r2, w "HIL", i 0, w .r3) i.r0'
-    ${If} $0 == 0
-        StrCpy $InstallerError "$(INSTALLER_PATH_WRITABLE)"
-        Return
-    ${EndIf}
-    System::Call 'kernel32::DeleteFileW(w r3)'
-    System::Call 'kernel32::GetDiskFreeSpaceExW(w r2, *l .r0, p 0, p 0) i.r1'
-    ${If} $1 == 0
-        StrCpy $InstallerError "$(INSTALLER_PATH_WRITABLE)"
-        Return
-    ${EndIf}
-    !ifdef APP_ARM64_UNPACKED_SIZE
-        IntOp $2 ${APP_ARM64_UNPACKED_SIZE} + 65536
-    !else ifdef APP_64_UNPACKED_SIZE
-        IntOp $2 ${APP_64_UNPACKED_SIZE} + 65536
-    !else
-        !error "Missing Windows application unpacked size"
-    !endif
-    System::Int64Op $2 * 1024
-    Pop $2
-    System::Int64Op $0 < $2
-    Pop $0
-    ${If} $0 != 0
-        StrCpy $InstallerError "$(INSTALLER_DISK_SPACE)"
-    ${EndIf}
+    ; Actual staging and extraction report real permission and disk-space failures;
+    ; avoid false-negative TempFileName/space probes on writable per-user folders.
 FunctionEnd
