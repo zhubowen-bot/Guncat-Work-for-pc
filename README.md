@@ -7,6 +7,7 @@ English | [中文](README.zh.md)
 > HarmonyOS edition: [Guncat Work (HarmonyOS)](https://github.com/zhubowen-bot/Guncat-Work-for-hmos) (ArkTS / ArkUI).
 >
 > Android edition: [Guncat Work (Android)](https://github.com/zhubowen-bot/Guncat-Work-for-android) (Java Shell + WebView (SPA)).
+
 Guncat Work 9.0.0 Desktop (Windows x64) is the desktop edition of Guncat Work, built from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) upstream source (baseline `0.4.0-rc.1`, commit `a27af8b272`). It keeps the plugin-based Cordis architecture, sessions, tools, permissions, and model providers, and adds an interactive mode, OpenUI Lang interface rendering, and the Guncat Work brand. Upstream's `dsh web` entry remains in the repository for development and debugging; the deliverable of this branch is the Windows desktop app.
 
 This branch is `guncat/9.0.0-interactive`. For changes relative to upstream, installation steps, and known limits, see [Guncat Work 9.0.0](docs/guncat-work-9.0.0.md).
