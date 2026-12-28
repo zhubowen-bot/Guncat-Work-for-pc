@@ -10,6 +10,15 @@
 > 
 > 安卓版见 [Guncat Work（安卓版）](https://github.com/zhubowen-bot/Guncat-Work-for-android)（Java 壳 + WebView（SPA））。
 
+
+> **重要变更**：**本分支（Main）已归档，仅作为存档！新版本请移步分支 9.0.0-interactive ！**
+>
+> 原因说明：**电脑版**从 9.0 起**不再同步更新自研 Agent 引擎，改用 Deepseek Harness 作为底层进行开发，并融入 Guncat Work 的特色的交互模式等功能**。 **此变更仅适用于PC版！** 自研 Agent 主要面向鸿蒙这类移动端设计，鸿蒙版和安卓版会继续沿这条路线更新；电脑版当初是顺手做的桌面版本，为了让工具调用、长任务这些能力发挥到最好，最终在电脑端选用了更成熟 Agent 引擎。交互模式等这些电脑版用得顺手的部分都还在。
+>
+> v9.0.0 及以上版本详见分支：https://github.com/zhubowen-bot/Guncat-Work-for-pc/tree/guncat/9.0.0-interactive 。
+>
+> 本分支会继续作为主分支存档保留。
+
 <!-- 演示位（可选升级）：一段 30–60 秒的录屏 —— 进入工作模式 → 一句话生成 PPT → 产物卡片展开 → 切到交互模式拖滑块重算。动态 GIF 比静态截图更有说服力。 -->
 
 ![Electron](https://img.shields.io/badge/Electron-38-blue)
