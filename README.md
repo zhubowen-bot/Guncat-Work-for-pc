@@ -11,13 +11,14 @@
 > 安卓版见 [Guncat Work（安卓版）](https://github.com/zhubowen-bot/Guncat-Work-for-android)（Java 壳 + WebView（SPA））。
 
 
-> **重要变更**：**本分支（Main）已归档，仅作为存档！新版本请移步分支 9.0.0-interactive ！**
+> [!IMPORTANT]
+> **本分支（`main`）已归档，仅作存档保留。9.0.0 及以上版本请前往 [`guncat/9.0.0-interactive`](https://github.com/zhubowen-bot/Guncat-Work-for-pc/tree/guncat/9.0.0-interactive) 分支。**
 >
-> 原因说明：**电脑版**从 9.0 起**不再同步更新自研 Agent 引擎，改用 Deepseek Harness 作为底层进行开发，并融入 Guncat Work 的特色的交互模式等功能**。 **此变更仅适用于PC版！** 自研 Agent 主要面向鸿蒙这类移动端设计，鸿蒙版和安卓版会继续沿这条路线更新；电脑版当初是顺手做的桌面版本，为了让工具调用、长任务这些能力发挥到最好，最终在电脑端选用了更成熟 Agent 引擎。交互模式等这些电脑版用得顺手的部分都还在。
+> 自 9.0.0 起，**电脑版**不再同步更新自研 Agent 引擎，改为基于 DeepSeek Harness 开发，并融入交互模式等 Guncat Work 特色功能。电脑版上那些用得顺手的功能依然保留。
 >
-> v9.0.0 及以上版本详见分支：https://github.com/zhubowen-bot/Guncat-Work-for-pc/tree/guncat/9.0.0-interactive 。
+> 自研 Agent 引擎主要面向鸿蒙等移动端设计，电脑版最初只是顺带推出的桌面版本。改用更成熟的引擎，是为了让工具调用、长任务等能力在电脑上充分发挥。
 >
-> 本分支会继续作为主分支存档保留。
+> **此变更仅适用于电脑版**，鸿蒙版和安卓版仍沿用自研引擎持续更新。
 
 <!-- 演示位（可选升级）：一段 30–60 秒的录屏 —— 进入工作模式 → 一句话生成 PPT → 产物卡片展开 → 切到交互模式拖滑块重算。动态 GIF 比静态截图更有说服力。 -->
 
