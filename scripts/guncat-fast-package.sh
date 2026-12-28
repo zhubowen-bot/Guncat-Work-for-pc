@@ -34,7 +34,7 @@ sync_dir() {
 }
 
 echo "[1/4] 同步已编译产物到打包缓存..."
-for pkg in ui-interactive ui-guncat-brand ui-agent-preset ui-settings-models locale; do
+for pkg in ui-interactive ui-sidebar ui-guncat-brand ui-agent-preset ui-settings-models locale; do
   sync_dir "$ROOT/packages/client/$pkg/lib" "$STAGED/node_modules/@deepseek-ai/dsh-client-$pkg/lib"
 done
 sync_dir "$ROOT/apps/web/dist" "$STAGED/node_modules/@deepseek-ai/dsh-web-frontend/dist"

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-guncat-brand",
   "description": "Guncat Work brand artwork for the sidebar and blank-home hero",
-  "version": "9.0.0",
+  "version": "0.4.0-rc.1",
   "publishConfig": {
     "access": "public"
   },
