@@ -26,7 +26,7 @@ printf '@echo off\r\n"%s" "%s" %%*\r\n' "$WINDIR" "$WPNPM" > "$SHIM_DIR/pnpm.cmd
 export PATH="$SHIM_DIR:$PWSH_DIR:$DOTNET_DIR:/c/Program Files/Git/cmd:$NODE_BIN_DIR:$PATH"
 
 echo "[1/3] 同步已编译产物到打包缓存..."
-export GUNCAT_ROOT="$ROOT" GUNCAT_STAGED="$STAGED"
+export GUNCAT_ROOT="$(cygpath -am "$ROOT")" GUNCAT_STAGED="$(cygpath -am "$STAGED")"
 SYNC_PAIRS="$("$NODE" --input-type=module -e '
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 const root = process.env.GUNCAT_ROOT, staged = process.env.GUNCAT_STAGED;
@@ -67,19 +67,50 @@ cp -a "$ROOT/packages/bundle/web-app/presets"/. "$STAGED/node_modules/@deepseek-
 if [ -d "$STAGED/node_modules/@deepseek-ai/dsh-sdk-preset" ]; then
   cp -a "$ROOT/packages/bundle/sdk-preset/presets"/. "$STAGED/node_modules/@deepseek-ai/dsh-sdk-preset/presets/"
 fi
-# 只保留中文 locale 资源，清掉缓存里的其他语言。
-find "$STAGED/node_modules/@deepseek-ai" -path '*/locale/*.json' ! -name 'zh.json' -delete 2>/dev/null || true
+# 旧缓存混用了 9.0.0 打包版的工作区依赖和当前运行时版本。
+"$NODE" --input-type=module -e '
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const scope = join(process.env.GUNCAT_STAGED, "node_modules", "@deepseek-ai");
+const manifests = new Map();
+for (const directory of readdirSync(scope)) {
+  const file = join(scope, directory, "package.json");
+  if (!existsSync(file)) continue;
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  manifests.set(manifest.name, { file, manifest });
+}
+const runtimeVersion = manifests.get("@deepseek-ai/dsh").manifest.version;
+let updated = 0;
+for (const { file, manifest } of manifests.values()) {
+  if (manifest.version !== runtimeVersion || !manifest.name.startsWith("@deepseek-ai/dsh")) continue;
+  let changed = false;
+  for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+    for (const [name, range] of Object.entries(manifest[field] ?? {})) {
+      if (range !== "9.0.0" || !name.startsWith("@deepseek-ai/dsh-")) continue;
+      if (runtimeVersion === range || manifests.get(name)?.manifest.version !== runtimeVersion) continue;
+      manifest[field][name] = runtimeVersion;
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+    updated++;
+  }
+}
+console.log("已修正 " + updated + " 个缓存包的运行时依赖版本。");
+'
 
 echo "[2/3] electron-builder 直接出安装包..."
-export ELECTRON_BUILDER_COMPRESSION_LEVEL="${ELECTRON_BUILDER_COMPRESSION_LEVEL:-5}"
+export ELECTRON_BUILDER_COMPRESSION_LEVEL="${GUNCAT_COMPRESSION_LEVEL:-3}"
 export ELECTRON_BUILDER_7Z_FILTER=BCJ
 export CSC_IDENTITY_AUTO_DISCOVERY=false
-export TEMP="$ROOT/apps/desktop/.desktop-build/tmp-electron" TMP="$TEMP"
+export TEMP="$(cygpath -am "$ROOT/apps/desktop/.desktop-build/tmp-electron")" TMP="$TEMP"
 EB="$(cd "$ROOT/apps/desktop" && "$NODE" -e "console.log(require.resolve('electron-builder/cli.js'))")"
 ( cd "$ROOT/apps/desktop" && "$NODE" "$EB" --config electron-builder.config.mjs --win --x64 --publish never )
 
 echo "[3/3] 复制到 release 并设置 Medium 完整性..."
-ART="$(ls -t "$ART_DIR"/Guncat-Work-*-setup.exe 2>/dev/null | head -1 || true)"
+VERSION="$(cd "$ROOT/apps/desktop" && "$NODE" -p "require('./package.json').version")"
+ART="$ART_DIR/Guncat-Work-$VERSION-setup.exe"
 [ -f "$ART" ] || { echo "未找到安装包产物：$ART_DIR" >&2; exit 2; }
 mkdir -p "$ROOT/release"
 cp -f "$ART" "$RELEASE"
