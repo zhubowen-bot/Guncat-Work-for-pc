@@ -19,27 +19,34 @@
 
 ## 快速打包（Windows x64，本机自用）
 
-本分支只维护 Windows x64 无签名本地安装流程，目标是“改必要文件 → 最必要验证 → 打一次包 → 本机实际安装 → 最小启动检查”。
+本分支只维护 Windows x64 无签名本地安装流程，面向自己/身边人自用：**改必要文件 → 只做必要编译（如需）→ 用快速脚本直接出包 → 用户本机安装验收 → 提交**。不要跑全量门禁、无头、冒烟或测试。
 
-前置环境：Node 24、仓库声明的 pnpm、Git、PowerShell 7、Python、VS Build Tools、Windows SDK 与 .NET SDK。首次使用或依赖变化后执行 `pnpm install --frozen-lockfile`。
+### 日常快速路径（默认，唯一推荐）
+
+1. 只有 YAML/预设/配置改动：不需要编译。
+2. 改了客户端 TS/TSX：按 [AGENTS.md](../AGENTS.md) 的“按改动选择最小必要步骤”只编译受影响部分（通常是 `pnpm run build:lib:client`；改了 `packages/client/web` 或 `apps/web` 再 `pnpm run build:web`）。
+3. 在仓库根运行快速打包脚本：
 
 ```sh
-# Run from the repository root; the script builds what it needs and runs its isolated runtime check
-pnpm run package:desktop:win:x64:unsigned
+bash scripts/guncat-fast-package.sh
 ```
 
-- 产物输出目录：`apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`。
-- 本机交付副本：复制到 `release/Guncat-Work-9.0.0-setup.exe`（`release/` 在 `.gitignore` 中，不提交）。
-- **文件完整性级别**：必须从正常（Medium）完整性的位置运行安装包。如果仓库或构建目录由低完整性代理沙箱创建，`release/` 和安装包会继承 `Low Mandatory Level`，Windows 会把安装器进程降为 Low 完整性，导致它无法写入默认的 `%LOCALAPPDATA%\Programs\Guncat Work` 或 HKCU。交付前执行 `icacls release /setintegritylevel "(OI)(CI)M"` 和 `icacls release\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`，并用 `icacls` 确认不再出现 `Low Mandatory Level`。
-- unsigned 环境由打包脚本内置提供：应用身份 `com.guncat.work`，不读取 `.env.windows`，不要求签名凭据、更新源或强制更新策略，也不生成发布完成记录。
-- 打包命令自身完成所需构建与隔离运行时检查；日常不再单独执行 `pnpm run build`、`test`、`test:snapshot`、`test:coverage`、全量 `typecheck`/`lint`/`duplication` 或 `doc-sync`。只有改动涉及编译面或排查失败时，才补充对应检查。
-- 打包失败时先看 `apps/desktop/.desktop-build/targets/win-x64/` 与 `apps/desktop/.desktop-build/packaging-runs/` 下的日志，定位后修正重打，不以重复全量构建覆盖问题。
+脚本复用 `apps/desktop/.desktop-build/targets/win-x64` 已有缓存：同步已编译改动 → 重写 `desktop-runtime.json` 哈希清单 → 直接调用 electron-builder（约 2–3 分钟，不跑 `package-target.ts` 全量构建门禁/检查）→ 复制到 `release/Guncat-Work-9.0.0-setup.exe` → 设 Medium 完整性 → 打印大小与 SHA-256。详细步骤、环境变量与历史坑见 [AGENTS.md](../AGENTS.md) 的“最简打包与本机安装”。
 
-### 排查用专项命令（非日常流程）
+### 产物与交付
+
+- 产物输出目录：`apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`。
+- 本机交付副本：`release/Guncat-Work-9.0.0-setup.exe`（`release/` 在 `.gitignore` 中，不提交）。
+- **文件完整性级别**：必须从正常（Medium）完整性的位置运行安装包。如果仓库或构建目录由低完整性代理沙箱创建，`release/` 和安装包会继承 `Low Mandatory Level`，Windows 会把安装器进程降为 Low 完整性，导致它无法写入默认的 `%LOCALAPPDATA%\\Programs\\Guncat Work` 或 HKCU。交付前执行 `icacls release /setintegritylevel "(OI)(CI)M"` 和 `icacls release\\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`，并用 `icacls` 确认不再出现 `Low Mandatory Level`。
+- unsigned 环境由脚本内置提供：应用身份 `com.guncat.work`，不读取 `.env.windows`，不要求签名凭据、更新源或强制更新策略，也不生成发布完成记录。
+- **不要在默认流程中运行** `pnpm run package:desktop:win:x64:unsigned` 或 `package-target.ts`：它会重编全部 host/client 库、跑构建门禁与隔离运行时检查，对自用分发是浪费。只有缓存缺失或依赖变化、且用户明确同意时才做一次完整准备。
+- 打包失败时先看脚本报错与 `apps/desktop/.desktop-build/targets/win-x64/` 日志，定位后修正重打，不以重复全量构建覆盖问题。未验证的检查不要写成已通过。
+
+### 排查用专项命令（非日常流程，默认不跑）
 
 - `pnpm --dir apps/desktop run test:installer`：安装器专项测试，需要对应构建产物与 Windows 环境。
-- `pnpm run dev:web` / `pnpm run dev:desktop`：本机开发调试界面，不生成安装包。
-- `pnpm dsh web`：使用已构建产物启动 Web UI。
+- `pnpm run dev:web` / `pnpm run dev:desktop`：仅排查时使用，不生成安装包。
+- `pnpm dsh web`：仅排查时使用已构建产物启动 Web UI。
 
 ## 安装器流程（Windows 本机）
 
@@ -51,7 +58,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 安装器已绕过 `TempFileName`/磁盘空间探测的误报；NSIS `CreateDirectory` 即使在成功时也会置错误标志，因此目录暂存改用 `FileExists` 校验实际目录。卸载后 `Uninstall Guncat Work.exe` 可能短暂残留后自行删除，若重新安装提示目录非空，稍候或手动删除该目录即可。
 
-### 最小启动检查
+### 用户本机验收项（助手不要代跑无头/自动化验证）
 
 1. 欢迎/登录窗口出现，标题与品牌为 Guncat Work。
 2. 使用 DeepSeek 账号登录，或在欢迎页配置模型 API Key，进入主界面。
@@ -59,7 +66,7 @@ pnpm run package:desktop:win:x64:unsigned
 4. 新建会话并选择 `interactive` 预设：发一条普通短问确认正常文本回复；发一条要求界面或表单的问题，确认模型输出 `openui-lang` 围栏时 OpenUI 正常渲染与交互。
 5. 退出并重新启动一次，确认会话仍在、无需重复引导。
 
-只检查与本次改动相关的路径；不要运行完整单元测试、冒烟、覆盖率或重复构建。安装或启动失败时，记录实际报错与对应日志路径，再判断是安装器、打包还是运行时问题。
+这些由用户退出当前运行中的 Guncat Work 后实际安装并验收；助手只负责修复、出包和如实说明，不要启动无头浏览器、自起诊断服务、冒烟或测试代替验收。安装或启动失败时，记录实际报错与对应日志路径，再判断是安装器、打包还是运行时问题。
 
 安装器与打包相关位置：`apps/desktop/installer/`（NSIS 脚本、图标、多语言文案）、`apps/desktop/scripts/electron-builder-config.mjs`、`apps/desktop/scripts/package-target.ts`、`apps/desktop/scripts/prepare-dsh.ts`、`apps/desktop/scripts/desktop-package-environment.mjs`、`apps/desktop/scripts/smoke-runtime.ts`、`apps/desktop/scripts/desktop-build-paths.mjs`、`apps/desktop/src/locale.ts`。
 

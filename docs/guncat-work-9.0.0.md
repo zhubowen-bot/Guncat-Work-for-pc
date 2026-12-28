@@ -19,27 +19,34 @@ This branch, `guncat/9.0.0-interactive`, starts from `upstream/master` (DeepSeek
 
 ## Quick build (Windows x64, local self-use)
 
-This branch maintains only the unsigned local Windows x64 installation flow. The goal is: change only necessary files, run the most necessary validation, package once, install locally, and perform a minimal launch check.
+This branch maintains only the unsigned local Windows x64 installation flow for personal/small-circle use: **change only necessary files → compile only what is needed (if any) → build the installer with the fast script → the user installs and verifies locally → commit**. Do not run full gates, headless checks, smoke tests, or test suites.
 
-Prerequisites: Node 24, the pnpm version declared by the repository, Git, PowerShell 7, Python, VS Build Tools, the Windows SDK, and the .NET SDK. On first use or after dependency changes, run `pnpm install --frozen-lockfile`.
+### Daily fast path (default and only recommended path)
+
+1. YAML, preset, or config-only changes: no compilation needed.
+2. After changing client TS/TSX: follow the minimal-steps table in [AGENTS.md](../AGENTS.md) and compile only the affected part (usually `pnpm run build:lib:client`; add `pnpm run build:web` only when `packages/client/web` or `apps/web` changed).
+3. From the repository root, run the fast packaging script:
 
 ```sh
-# Run from the repository root; the script builds what it needs and runs its isolated runtime check
-pnpm run package:desktop:win:x64:unsigned
+bash scripts/guncat-fast-package.sh
 ```
 
-- Artifact directory: `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`.
-- Local delivery copy: copy to `release/Guncat-Work-9.0.0-setup.exe` (`release/` is in `.gitignore` and must not be committed).
-- **File integrity label:** run the installer from a normal Medium-integrity location. If the repository or build directory was created under a low-integrity agent sandbox, `release/` and the installer inherit `Low Mandatory Level`; Windows then runs the installer at Low integrity, so it cannot write the default `%LOCALAPPDATA%\Programs\Guncat Work` folder or HKCU. Before delivery run `icacls release /setintegritylevel "(OI)(CI)M"` and `icacls release\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`, and confirm `icacls` no longer reports `Low Mandatory Level`.
-- The packaging script supplies the unsigned environment: application ID `com.guncat.work`; it does not read `.env.windows`, requires no signing credentials, update origin, or mandatory-update policy, and writes no release completion record.
-- The packaging command performs the required build and isolated runtime check. Daily work does not separately run `pnpm run build`, `test`, `test:snapshot`, `test:coverage`, full `typecheck`/`lint`/`duplication`, or `doc-sync`. Add the corresponding check only when the change touches the compilation surface or while diagnosing a failure.
-- When packaging fails, read the logs under `apps/desktop/.desktop-build/targets/win-x64/` and `apps/desktop/.desktop-build/packaging-runs/`, fix the cause, and repackage. Do not mask the failure with repeated full builds.
+The script reuses the existing cache under `apps/desktop/.desktop-build/targets/win-x64`: sync built changes → rewrite the `desktop-runtime.json` hash manifest → invoke electron-builder directly (about 2–3 minutes; no `package-target.ts` full build gates/checks) → copy to `release/Guncat-Work-9.0.0-setup.exe` → set Medium integrity → print size and SHA-256. See the detailed steps, environment variables, and known pitfalls in [AGENTS.md](../AGENTS.md).
 
-### Focused commands for troubleshooting (not daily workflow)
+### Artifact and delivery
+
+- Artifact directory: `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`.
+- Local delivery copy: `release/Guncat-Work-9.0.0-setup.exe` (`release/` is in `.gitignore` and must not be committed).
+- **File integrity label:** run the installer from a normal Medium-integrity location. If the repository or build directory was created under a low-integrity agent sandbox, `release/` and the installer inherit `Low Mandatory Level`; Windows then runs the installer at Low integrity, so it cannot write the default `%LOCALAPPDATA%\\Programs\\Guncat Work` folder or HKCU. Before delivery run `icacls release /setintegritylevel "(OI)(CI)M"` and `icacls release\\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`, and confirm `icacls` no longer reports `Low Mandatory Level`.
+- The script supplies the unsigned environment: application ID `com.guncat.work`; it does not read `.env.windows`, requires no signing credentials, update origin, or mandatory-update policy, and writes no release completion record.
+- **Do not run** `pnpm run package:desktop:win:x64:unsigned` or `package-target.ts` in the default flow: they rebuild all host/client libraries and run build gates plus isolated runtime checks, which is wasteful for self-use distribution. Only do a full preparation when the cache is missing or dependencies changed, and only after the user agrees.
+- When packaging fails, read the script error and the logs under `apps/desktop/.desktop-build/targets/win-x64/`, fix the cause, and repackage. Do not mask the failure with repeated full builds. Never report an unrun check as passed.
+
+### Focused commands for troubleshooting (not daily workflow; do not run by default)
 
 - `pnpm --dir apps/desktop run test:installer`: installer-specific tests; requires matching build artifacts and a Windows environment.
-- `pnpm run dev:web` / `pnpm run dev:desktop`: local UI development without producing an installer.
-- `pnpm dsh web`: start the Web UI from existing built artifacts.
+- `pnpm run dev:web` / `pnpm run dev:desktop`: troubleshooting only; does not produce an installer.
+- `pnpm dsh web`: troubleshooting only, starts the Web UI from existing built artifacts.
 
 ## Installer flow (Windows local)
 
@@ -51,7 +58,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 The installer no longer relies on false-negative `TempFileName`/disk-space probes. Because NSIS `CreateDirectory` sets the error flag even when it succeeds, staging now verifies the folder with `FileExists`. After uninstall, `Uninstall Guncat Work.exe` may remain briefly before removing itself; if a reinstall reports a non-empty folder, wait a moment or delete that folder manually.
 
-### Minimal launch check
+### User-side local acceptance (the assistant must not replace it with headless/automated validation)
 
 1. The welcome/sign-in window appears with the Guncat Work title and brand.
 2. Sign in with a DeepSeek account, or configure a model API key on the welcome page, and enter the main UI.
@@ -59,7 +66,7 @@ The installer no longer relies on false-negative `TempFileName`/disk-space probe
 4. Create a session with the `interactive` preset: send a short ordinary question and confirm a normal text reply; send a question asking for an interface or form and confirm that OpenUI renders and responds normally when the model emits an `openui-lang` fence.
 5. Quit and relaunch once; confirm the session remains and onboarding does not repeat.
 
-Check only paths related to the change. Do not run full unit tests, smoke tests, coverage, or repeated builds. If installation or launch fails, record the actual error and the matching log paths, then decide whether the cause is the installer, packaging, or runtime.
+The user installs and verifies these items after quitting the currently running Guncat Work. The assistant only fixes, packages, and reports honestly; do not start headless browsers, diagnostic web servers, smoke scripts, or test suites on the user's behalf. If installation or launch fails, record the actual error and the matching log paths, then decide whether the cause is the installer, packaging, or runtime.
 
 Installer and packaging locations: `apps/desktop/installer/` (NSIS scripts, icons, localized copy), `apps/desktop/scripts/electron-builder-config.mjs`, `apps/desktop/scripts/package-target.ts`, `apps/desktop/scripts/prepare-dsh.ts`, `apps/desktop/scripts/desktop-package-environment.mjs`, `apps/desktop/scripts/smoke-runtime.ts`, `apps/desktop/scripts/desktop-build-paths.mjs`, and `apps/desktop/src/locale.ts`.
 

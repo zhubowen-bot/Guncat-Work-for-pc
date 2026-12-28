@@ -2,16 +2,16 @@
 
 本仓库是 Guncat Work 的**电脑版**（Windows）；Guncat Work 9.0.0 电脑版是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码改造的桌面工作助手，当前开发分支为 `guncat/9.0.0-interactive`。它是对原有 Guncat Work 电脑版（`main` 8.x 与 `backup/pre-9.0.0-rollback` 的旧 9.0 Codex 引擎版）的**破坏性继承**：保留品牌、电脑版定位与交互模式方向，但引擎、代码、界面、工具面与用户数据均不直接沿用，旧版分支保留供回退参考。鸿蒙版（ArkTS / ArkUI，`Guncat-Work-for-hmos`）与安卓版（Java Shell + WebView（SPA），`Guncat-Work-for-android`）是独立仓库，不在本仓库修改范围。本 fork 的功能、安装流程与已知边界以 [docs/guncat-work-9.0.0.md](docs/guncat-work-9.0.0.md) 为准；本文件只规定本 fork 的日常修改、验证、打包、安装与提交流程。
 
-上游仓库的 PR、CI、多端发布与全量质量门禁流程不适用于本分支。日常工作遵循：**最小修改 → 最必要验证 → 打包 → 本机实际安装 → 最小启动检查 → 提交**。
+上游仓库的 PR、CI、多端发布与全量质量门禁流程不适用于本分支。日常工作遵循：**最小修改 → 只做必要的编译（如需）→ 最简打包 → 用户本机安装验收 → 提交**。用户自用分发，不按消费级发布流程做多余验证。
 
 ## 日常原则
 
 - 先读要改的文件和 [docs/guncat-work-9.0.0.md](docs/guncat-work-9.0.0.md)，只改与目标直接相关的文件，不顺手重构或格式化无关代码。
-- 不默认运行 `pnpm run test`、`test:coverage`、`test:snapshot`、`test:e2e`、全量 `typecheck`、`lint`、`duplication`、`hygiene`、`doc-sync`、`test:docs`，也不跑上游 PR/发布/多端同步流程。
-- 只有用户明确要求、需要定位故障，或改动确实横跨公共 API/构建配置时才扩大检查范围；汇报只写实际执行过的命令和结果。
-- 同一份验证只跑一次；安装包打包命令自身会完成所需构建并运行隔离运行时检查，不再重复跑构建或冒烟。
-- 观察行为或修缺陷时，优先直接运行受影响入口；不用冒烟/快照代替本机安装后的最小启动检查。
-- 未运行的检查不要写成已通过；未验证的平台、路径与边界在交付说明里明确标注。
+- **默认不做无头、冒烟、测试、截图或全量验证。** 不跑 `pnpm run test*`（含 `test`、`coverage`、`snapshot`、`e2e`）、全量 `typecheck`、`lint`、`duplication`、`hygiene`、`doc-sync`、`test:docs`、Playwright/无头 Chrome/DevTools 验证、自起 web 诊断服务、快照/冒烟；也不要跑 `pnpm run package:desktop:win:x64:unsigned` 或 `package-target.ts` 全量流程（它会重跑构建门禁与运行时检查）。验收由用户本人在真机完成；用户明确说“检验可以我来做”。
+- 只有用户明确要求，或为定位真实故障且不得不查时才做最小范围的聚焦诊断；先说明原因，汇报只写实际执行过的命令与结果。
+- 不要从头构建、从头遍历或重复打包：复用 `apps/desktop/.desktop-build/targets/win-x64/` 缓存与已编译产物；不要清缓存、删用户文件、杀正在运行的 Guncat Work、动用户 OPS 配置或清理磁盘。
+- 不要为了“以防万一”扩大检查或顺手改无关文件（包括无关语言 locale、文案、重构）；只做用户要求的那几处。
+- 未运行的检查不要写成已通过；交付说明只简短标注边界，不堆砌过程。
 
 ## 关键位置
 
@@ -44,51 +44,46 @@
 - 改写现有包时先确认调用方与相关测试；不要为了通过检查而修改无关代码或放宽规则。
 - 文件以单个换行结尾；不提交调试日志、临时产物、`release/`、`.desktop-build/`、`node_modules`、`.env` 或凭据。
 
-## 按改动选择最小验证
+## 按改动选择最小必要步骤
 
-| 改动类型           | 最小验证                                                                                                                        |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 文档、提示词、品牌文案    | 人工核对改动、链接与命令；执行 `git diff --check`。改动成对双语文档时同步另一语言，并用 `pnpm run verify-translation-pairing --write <英文文件>` 重录 `.i18n.yaml`。 |
-| 交互模式提示词 / 预设   | `pnpm run dev:web` 或 `pnpm run dev:desktop` 启动后，新建会话选择 interactive：发一条普通短问确认正常文本回复；发一条要求界面/表单的问题确认 OpenUI 在输出围栏时正常渲染与交互。    |
-| 前端组件 / 品牌展示    | 本机开发启动后检查受影响页面（侧栏、空白首页、设置、登录/欢迎页、关于菜单）在明暗主题下正常；有现成聚焦测试时运行 `pnpm exec vitest run <相关测试文件>`。                                  |
-| 宿主 / 插件 / 工具逻辑 | 针对该模块的聚焦测试：`pnpm exec vitest run <测试文件>`；仅当编译面或跨包接口可能受影响时再运行 `pnpm run typecheck`，必要时 `pnpm run build:artifacts`。           |
-| 安装器 / 打包脚本     | 直接执行下方 unsigned 打包命令，用生成的安装包做一次本机安装与最小启动检查；只有定位安装器缺陷时才运行 `pnpm --dir apps/desktop run test:installer` 等专项脚本。                |
+| 改动类型 | 必要步骤（只做这些，然后直接最简打包） |
+| --- | --- |
+| 文档、提示词、YAML 配置/预设 | 不编译、不测试；直接运行 `bash scripts/guncat-fast-package.sh`（会同步 YAML/预设）。文档改动做 `git diff --check`；双语文档同步另一语言并重录 `.i18n.yaml`。 |
+| 客户端 UI 插件 / 品牌 / 文案（`packages/client/*`） | 只编译受影响部分：`pnpm run build:lib:client`（只编译/打包 client 库，不跑门禁）；若改了 `packages/client/web` 的模块表/seed 或 `apps/web`，再补 `pnpm run build:web`。然后运行快速打包脚本。 |
+| `apps/desktop` 主进程/安装器代码 | 只编译桌面壳：`cd apps/desktop && pnpm run build`（tsc + tsdown，不跑门禁）；然后运行快速打包脚本。 |
+| 小修复/不确定 | 只按“能让改动进入安装包”的最小范围编译；不跑测试/无头/冒烟。用户本人真机验收；失败再按实际报错定位。 |
 
-聚焦测试只选受影响的测试文件；不要以“以防万一”为由回退到完整 `pnpm run test`、`pnpm run build`、`pnpm run check:all` 或 CI 子集。
+不要为了“以防万一”回退到 `pnpm run test`、`pnpm run build`、`pnpm run check:all`、`package:desktop:win:x64:unsigned` 或 CI 子集。没有现成聚焦测试要求；用户已明确不要自作主张跑测试。
 
-## 打包与本机安装（Windows x64，最简流程）
+## 最简打包与本机安装（Windows x64，唯一默认流程）
 
-前置环境：Node 24、仓库声明的 pnpm、Git、PowerShell 7、Python、VS Build Tools、Windows SDK 与 .NET SDK。首次使用或依赖变化时执行 `pnpm install --frozen-lockfile`。
+目标：**自己/身边人自用**，不按消费级发布流程做全量构建、门禁、无头、冒烟、测试或重复打包。唯一入口：
 
 ```sh
-# 1. 直接打 unsigned Windows 安装包（脚本内部完成需要的构建与隔离运行时检查）
-pnpm run package:desktop:win:x64:unsigned
-
-# 2. 安装包输出目录：
-#    apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/
-#    本机交付副本约定复制为 release/Guncat-Work-9.0.0-setup.exe（release/ 已被 Git 忽略）
-
-# 3. 本机实际安装：
-#    退出正在运行的 Guncat Work / 旧版 DeepSeek Harness 桌面端；
-#    如旧测试包损坏或升级冲突，先在 Windows“设置 → 应用”中卸载旧版；
-#    运行 release/Guncat-Work-9.0.0-setup.exe 按向导安装；
-#    无签名构建出现 SmartScreen 提示时选择“更多信息 → 仍要运行”。
-
-# 4. 最小启动检查（只做这些）：
-#    - 欢迎/登录窗口出现，品牌为 Guncat Work；
-#    - 使用 DeepSeek 账号登录，或在欢迎页配置模型 API Key；
-#    - 主界面加载，侧栏 / 空白首页 / 关于菜单为 Guncat Work；
-#    - 新建会话选 interactive：普通短问正常回复；要求界面/表单的问题在模型输出
-#      openui-lang 围栏时正常渲染与交互；
-#    - 退出并重新启动一次，确认会话仍在。
+# 仓库根目录，先按上表编译改动（YAML/配置/纯文档改动无需编译）
+bash scripts/guncat-fast-package.sh
 ```
 
-- `package:desktop:win:x64:unsigned` 使用内置本地 unsigned 环境：应用身份 `com.guncat.work`，不读取 `.env.windows`，不需要签名凭据、更新源或强制更新策略，也不生成发布完成记录。
-- 如果仓库或 `.desktop-build` 被代理沙箱标记为 `Low Mandatory Level`，`release/` 产物也会是 Low，安装器会以 Low 完整性运行并无法写入默认程序目录；交付前执行 `icacls release /setintegritylevel "(OI)(CI)M"` 与 `icacls release\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`，并用 `icacls` 确认不再显示 Low。
-- Guncat Work 与旧版 DeepSeek Harness 共享 `%APPDATA%\@deepseek-ai\dsh-desktop` 的 userData 与单实例锁；启动新版前先退出旧版桌面端，不要同时运行两个桌面端。
-- 安装包输出在 `.desktop-build/` 与 `release/` 中，均不入库；不要把安装包、日志或构建缓存加入提交。
-- 安装或启动失败时，先看 `.desktop-build/targets/win-x64/`、`apps/desktop/.desktop-build/packaging-runs/` 与安装器日志，定位后再重打；不要用重复全量构建或冒烟覆盖问题。
-- 该流程不运行完整单元测试、快照、覆盖率、全量类型检查、lint 或重复构建；安装器专项测试只在排查安装器缺陷时使用。
+脚本只做必要的 5 步：
+1. **复用缓存**：使用已有的 `apps/desktop/.desktop-build/targets/win-x64/{dsh,electron,...}`，不重跑 `package-target.ts`、不跑构建门禁、不从头构建/遍历。
+2. **同步已编译改动进缓存**：把 `packages/client/{ui-interactive,ui-guncat-brand,ui-agent-preset,ui-settings-models,locale}/lib`、`apps/web/dist`、`packages/bundle/web-app/cordis.patch.yml` + `presets/`、`packages/bundle/sdk-preset/presets/` 复制到 `.../targets/win-x64/dsh` 对应位置；`dsh-client-web` 不在桌面运行时缓存里，shell 走 `dsh-web-frontend/dist`。
+3. **重封运行时清单**：用 `apps/desktop/lib/types/runtime-tree.js` 的 `writeDesktopRuntimeAsync` 重写 `dsh/desktop-runtime.json`。**必须做**：`afterPack` 会按该清单校验全部约 2.6 万个文件；漏了会在打包末尾报 `desktop runtime: integrity verification failed`。实测并发重算约 1.6 秒。
+4. **直接 electron-builder 出包**：`node <electron-builder/cli.js> --config electron-builder.config.mjs --win --x64 --publish never`，约 2–3 分钟。关键环境与坑：
+   - `DSH_DESKTOP_APP_ID=com.guncat.work`，`DSH_DESKTOP_TARGET_PLATFORM=win32`，`DSH_DESKTOP_TARGET_ARCH=x64`，`DSH_DESKTOP_UNSIGNED=1`；缺 appId 会在读配置时直接失败。
+   - PATH 必须含 PowerShell 7（本机 `.../.guncat-9-assets/pwsh`）、`.dotnet`、Git、Node；`TEMP/TMP` 指向 `apps/desktop/.desktop-build/tmp-electron`。
+   - 必须让 electron-builder 找到 `pnpm`：脚本在 `.desktop-build/tmp-fast-bin/pnpm.cmd` 生成包装并置于 PATH 最前。没有它，electron-builder 会回退到手动遍历 node_modules，极慢且像卡死。
+   - 压缩等级设 0、并发 8（`DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=0`、`ELECTRON_BUILDER_COMPRESSION_LEVEL=0`、`DSH_DESKTOP_WINDOWS_PACK_CONCURRENCY=8`），只为速度，内容不变。
+   - 不签名：`CSC_IDENTITY_AUTO_DISCOVERY=false`；不要引入更新源/证书/发布记录。
+5. **交付**：复制到 `release/Guncat-Work-9.0.0-setup.exe`，执行 `icacls release /setintegritylevel "(OI)(CI)M"` 与 `icacls release\\Guncat-Work-9.0.0-setup.exe /setintegritylevel M`，确认 `Medium Mandatory Level`（不能是 Low），打印大小与 SHA-256。`release/` 与 `.desktop-build/` 都不入库。
+
+日常使用说明：
+- 脚本只打包**当前已编译产物**。改了 TS/TSX 却忘了按上表编译，会打出旧内容；YAML/预设/纯文档改动不需要编译。
+- `bash scripts/guncat-fast-package.sh --prepare-only` 只做同步 + 重封，不出安装包（排查同步/哈希时用）。
+- 若 `apps/desktop/.desktop-build/targets/win-x64/dsh` 或 `apps/desktop/lib/types/runtime-tree.js` 不存在（新机器/缓存被清/依赖变化），脚本会报错拒绝执行；此时**先告知用户**，再决定是否做一次完整准备，不要沉默地从头全量构建。
+- 不要杀正在运行的 Guncat Work（会断用户会话/GUI）；让用户退出应用后自己运行安装包。SmartScreen 选“更多信息 → 仍要运行”。用户验收项：欢迎/登录品牌、侧栏/首页/关于品牌、interactive 的普通文本与 OpenUI 围栏渲染、退出重开会话仍在；助手不代跑无头验收。
+- Guncat Work 与旧版 DeepSeek Harness 共享 `%APPDATA%\\@deepseek-ai\\dsh-desktop` 的 userData 与单实例锁；启动新版前先退出旧版桌面端，不要同时运行两个桌面端。
+- 打包完只做 `git diff --check`/`git status` 与提交推送；不跑测试、不重复构建。
+- 历史坑（已在本机实测）：`package:desktop:win:x64:unsigned` 全量流程会重编全部 host/client 库并跑门禁/运行时检查，浪费数分钟，且曾因 PATH 缺 pwsh 在 preflight 失败；不要再默认走。直接 electron-builder 时缺 appId、缺 pnpm 包装、未重封清单是三个主要失败点；`scripts/guncat-fast-package.sh` 已全部处理。
 - macOS/Linux 打包与签名流程沿用上游脚本，本分支日常发版未验证，不在默认流程内。
 
 ## 提交规范
@@ -124,3 +119,11 @@ pnpm run package:desktop:win:x64:unsigned
 * **不要自作主张。** 用户指出 A 问题，就只修 A；不要不经过用户同意就顺手改 B、删除 C、重做 D，你认为必要的，可以向用户汇报并征求用户同意后实施，不能因为我让你不能自作主张，你就躺平，不分享你的意见和看法，也不能不经过用户同意就私自干活。不是限制你做事，而是要求你多和用户沟通，你可以顺手改 B、删除C、重做D，但是需要用户同意。对于审美、文案层级、功能取舍这类没有唯一技术答案的事，不替用户拍板，先说明理解并确认。
 * **汇报要具体且诚实。** 不要只报喜、不要用堆砌术语掩盖判断失误；已经验证和尚未验证的要分清。犯错时明确道歉，不辩解、不轻描淡写，不把用户的批评当成压力来源。
 * **尊重用户既有规范。** 新改动不得带回用户以前明确删除过的东西；不确定历史时先问，不要从旧页面或旧代码里原样照搬。
+
+## 用户长期要求（2026-12-28 明确追加，优先级高于旧流程）
+
+* **不许当哑巴**：动手前先用一两句中文说准备做什么；改动/定位后、打包阶段、出结果时都要简短报进度；禁止长时间只调工具不说话，禁止“雷霆大思考”式反复犹豫。想清楚就开始动手，不要权衡个不停。
+* **验收由用户做**：不要无头、不要冒烟、不要乱七八糟的测试/验证、不要从头打包/从头遍历；用户催快时直接走最简路径，少解释、多交付。
+* **任务要小**：用户让改几个小地方就只改那几个地方，不要顺手扩大到无关文件/语言/磁盘清理/删除；不擅自动用户数据与运行中的应用。
+* **打包默认走 `scripts/guncat-fast-package.sh`**：不跑 `package:desktop:win:x64:unsigned` 全量流程；遇到缺缓存/缺编译产物先报告，不擅自大动。
+* **道歉要具体**：承认错在哪、造成什么等待/返工、怎么补救；不要说空话。

@@ -9,17 +9,23 @@
   en: 0917d92ff62359df
   zh: 0cb45fd7515eeb7a
 /guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use:
-  en: 1894deb0284d7967
-  zh: f8c2761fa772f50b
-/guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use/focused-commands-for-troubleshooting-not-daily-workflow:
-  en: 130fc5cf22f04f30
-  zh: fa6854bf7481f10b
+  en: e1e13977c1e14dcb
+  zh: c6b21de3a00f15c1
+/guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use/daily-fast-path-default-and-only-recommended-path:
+  en: bc5194d41853f175
+  zh: b4e9f62cad092402
+/guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use/artifact-and-delivery:
+  en: df0ec9d7427872ef
+  zh: 1758a44f91d190db
+/guncat-work-9-0-0-based-on-deepseek-harness/quick-build-windows-x64-local-self-use/focused-commands-for-troubleshooting-not-daily-workflow-do-not-run-by-default:
+  en: 843c270c1f5187d9
+  zh: bd63e521a7db02ba
 /guncat-work-9-0-0-based-on-deepseek-harness/installer-flow-windows-local:
   en: 2007659bf86feb4a
   zh: 29a7e8fe51d019c8
-/guncat-work-9-0-0-based-on-deepseek-harness/installer-flow-windows-local/minimal-launch-check:
-  en: 1913bc90d3fce121
-  zh: 2b90dd4176a6a0fb
+/guncat-work-9-0-0-based-on-deepseek-harness/installer-flow-windows-local/user-side-local-acceptance-the-assistant-must-not-replace-it-with-headless-automated-validation:
+  en: 45b9b789be6e6f5d
+  zh: 67cbdbf1b1397528
 /guncat-work-9-0-0-based-on-deepseek-harness/intentionally-retained:
   en: 1c6a45f209d4ef4d
   zh: e02c1037218a625c
