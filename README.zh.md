@@ -1,8 +1,8 @@
-# Guncat Work
+# Guncat Work 电脑版
 
 [English](README.md) | 中文
 
-Guncat Work 9.0.0 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码（基线 `0.4.0-rc.1`，提交 `a27af8b272`）改造的本地桌面端 / Web 工作助手。它保留插件化的 Cordis 架构、会话、工具、权限与模型供应商，并加入交互模式、OpenUI Lang 界面渲染与 Guncat Work 品牌。
+Guncat Work 9.0.0 电脑版（Windows x64）是 Guncat Work 的电脑版，基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码（基线 `0.4.0-rc.1`，提交 `a27af8b272`）改造。它保留插件化的 Cordis 架构、会话、工具、权限与模型供应商，并加入交互模式、OpenUI Lang 界面渲染与 Guncat Work 品牌。上游的 `dsh web` 入口保留在仓库中用于开发调试；本分支的交付目标是 Windows 电脑版应用。
 
 当前分支为 `guncat/9.0.0-interactive`。相对上游的改动、安装流程与已知边界见 [Guncat Work 9.0.0](docs/guncat-work-9.0.0.zh.md)。
 
@@ -11,7 +11,7 @@ Guncat Work 9.0.0 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/de
 ## 主要能力
 
 - **交互模式**：内置 `interactive` 预设，优先快速、轻量地回答，只在需要时调用工具。模型输出 `openui-lang` 围栏时，会话会渲染图表、表格、表单、按钮、Tab、来源列表等 OpenUI 组件，支持流式输出，并把表单动作发回当前会话。
-- **桌面端与 Web**：Windows 桌面端提供本机安装包、欢迎与登录窗口、系统托盘和账号登录；Web 端通过 `dsh web` 启动。
+- **电脑版**：本仓库构建 Guncat Work 的 Windows 桌面应用，提供本机安装包、欢迎与登录窗口、系统托盘和账号登录；上游的 `dsh web` 入口保留用于开发调试。
 - **完整工作能力**：上游的会话、工作区、工具调用、权限与沙箱、插件管理、Skills、Office、自动电脑操作等能力继续保留。
 - **账号与模型**：保留 DeepSeek 账号登录与模型供应商；登录使用 DeepSeek 账号，也可以配置其他模型供应商与自定义端点。
 - **本地优先的 fork 设置**：助手点赞反馈、`/feedback` 命令、意见反馈菜单、产品埋点与 DeepSeek 聊天导入已隐藏。桌面端在线更新与强制更新已停用，新版本通过手动安装新包升级。

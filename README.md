@@ -1,8 +1,8 @@
-# Guncat Work
+# Guncat Work Desktop
 
 English | [中文](README.zh.md)
 
-Guncat Work 9.0.0 is a local desktop and Web work assistant built from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) upstream source (baseline `0.4.0-rc.1`, commit `a27af8b272`). It keeps the plugin-based Cordis architecture, sessions, tools, permissions, and model providers, and adds an interactive mode, OpenUI Lang interface rendering, and the Guncat Work brand.
+Guncat Work 9.0.0 Desktop (Windows x64) is the desktop edition of Guncat Work, built from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) upstream source (baseline `0.4.0-rc.1`, commit `a27af8b272`). It keeps the plugin-based Cordis architecture, sessions, tools, permissions, and model providers, and adds an interactive mode, OpenUI Lang interface rendering, and the Guncat Work brand. Upstream's `dsh web` entry remains in the repository for development and debugging; the deliverable of this branch is the Windows desktop app.
 
 This branch is `guncat/9.0.0-interactive`. For changes relative to upstream, installation steps, and known limits, see [Guncat Work 9.0.0](docs/guncat-work-9.0.0.md).
 
@@ -11,7 +11,7 @@ Read the [safety notice](SAFETY.md) before running the project.
 ## Highlights
 
 - **Interactive mode.** The built-in `interactive` preset favors fast, lightweight answers and calls tools only as needed. When the model emits an `openui-lang` fence, the conversation renders OpenUI components such as charts, tables, forms, buttons, tabs, and source lists, with streaming output and form actions sent back to the session.
-- **Desktop and Web.** The Windows desktop app provides a local installer, welcome and sign-in window, system tray, and account sign-in. The Web UI starts with `dsh web`.
+- **Desktop edition.** This repository builds the Guncat Work desktop app for Windows, with a local installer, welcome and sign-in window, system tray, and account sign-in. Upstream's `dsh web` entry remains available for development and debugging.
 - **Full work capabilities.** Upstream sessions, workspaces, tool calls, permissions and sandboxing, plugin management, Skills, Office, and computer use remain available.
 - **Accounts and models.** DeepSeek account sign-in and model providers remain available; sign-in uses a DeepSeek account, and other providers and custom endpoints can be configured.
 - **Local-first fork settings.** Assistant like feedback, the `/feedback` command, the feedback menu item, product telemetry, and DeepSeek chat import are hidden. Desktop online updates and mandatory updates are disabled; install a newer package manually to upgrade.
