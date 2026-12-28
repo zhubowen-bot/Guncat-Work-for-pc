@@ -1,7 +1,0 @@
-- id: ptc-runtime
-  config: {}
-- id: tool-registry-ptc
-  disabled: true
-- insert:
-    - id: ptc-host-reset-fixture
-      name: './host-reset.mjs'

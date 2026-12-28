@@ -1,3 +1,0 @@
-- button "Tool call workflow" [expanded]
-- text: "IN { \"meta\": { \"name\": \"snapshot-flow\", \"description\": \"one child for the snapshot\" }, \"script\": \"\\nphase('Run')\\nconst reply = await agent('Reply with exactly the word WF_CHILD_OK and nothing else.')\\nreturn { reply }\\n\" } OUT workflow \"snapshot-flow\" completed (1 agent). Return value: { \"reply\": \"WF_CHILD_OK\" }"
-- button "Inspect"

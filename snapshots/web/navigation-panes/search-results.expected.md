@@ -1,5 +1,0 @@
-- tree "Search results":
-  - 'treeitem "NavScenario: first run bash to …containing echo WATERFALL. Then stop."':
-    - text: "NavScenario: first run bash to …containing echo"
-    - mark: WATERFALL
-    - text: . Then stop.

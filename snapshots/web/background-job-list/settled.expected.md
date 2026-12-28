@@ -1,8 +1,0 @@
-- region "Background jobs":
-  - heading "Background jobs" [level=2]:
-    - button "Background jobs" [expanded]
-  - text: 1 total
-  - list:
-    - listitem:
-      - 'img "signal: SIGTERM; cancelled by the user"'
-      - text: Hold a background slot open {{age}}

@@ -1,3 +1,0 @@
-# Replays the desktop PTC context with the scoped REPL.
-- id: ptc-runtime
-  config: {}

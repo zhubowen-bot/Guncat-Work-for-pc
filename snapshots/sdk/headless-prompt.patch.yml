@@ -1,3 +1,0 @@
-# The transport-neutral scenarios use the headless profile's recorded prompt.
-- id: progress-updates
-  disabled: true
