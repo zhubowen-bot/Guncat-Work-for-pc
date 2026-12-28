@@ -36,6 +36,14 @@
   config:
     packages: ['@deepseek-ai/dsh-file-reference']
 
+# Guncat Work: disable session-log upload and feedback-gated telemetry at the source.
+- id: session-log-deepseek
+  disabled: true
+  config:
+    enabled: false
+- id: session-telemetry-otel
+  disabled: true
+
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
 # `dsh.client` rows are the browser roster the modules node half scans into
@@ -468,18 +476,25 @@
     # Personalized recommendations: one optional card below an answer that
     # offers a new personalized page or an official plugin. The two kinds
     # register into action-cards; its `enabled` field is the Settings switch.
+    # Guncat Work: personalized recommendation cards and their settings are hidden.
     - id: action-cards
       name: '@deepseek-ai/dsh-action-cards'
+      disabled: true
     - id: client-ui-action-cards
       name: '@deepseek-ai/dsh-client-ui-action-cards'
+      disabled: true
     - id: creation-recommendations
       name: '@deepseek-ai/dsh-creation-recommendations'
+      disabled: true
     - id: client-ui-creation-recommendations
       name: '@deepseek-ai/dsh-client-ui-creation-recommendations'
+      disabled: true
     - id: plugin-recommendations
       name: '@deepseek-ai/dsh-plugin-recommendations'
+      disabled: true
     - id: client-ui-plugin-recommendations
       name: '@deepseek-ai/dsh-client-ui-plugin-recommendations'
+      disabled: true
 
 
     - id: ui-workspace
@@ -566,8 +581,10 @@
     - id: entry-customization
       name: '@deepseek-ai/dsh-client-ui-entry-customization'
 
+    # Guncat Work: the Session Log upload settings row is hidden.
     - id: ui-settings-session-log
       name: '@deepseek-ai/dsh-client-ui-settings-session-log'
+      disabled: true
 
     # DeepSeek chat import: the owner-only upload route and the General
     # settings row that opens the import dialog. An archive is staged in the

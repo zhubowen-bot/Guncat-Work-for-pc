@@ -81,3 +81,15 @@ pnpm run package:desktop:win:x64:unsigned
 - `docs/user/guide/computer-use-mcp.md` 的菜单文案已改为 Guncat Work，但配套截图仍为上游旧界面。
 - macOS/Linux 打包与签名流程沿用上游脚本，本分支在本机未验证；旧电脑版主分支与 `backup/pre-9.0.0-rollback` 保持不动。
 - 旧版桌面端与测试包的本地数据目录（`~/.dsh` 等）沿用上游路径；升级异常时先卸载旧版并备份 `~/.dsh` 再重试。
+
+<a id="upstream-sync-impact"></a>
+
+## 上游同步影响（合并上游前必读）
+
+- **品牌与文案**：`packages/client/ui-guncat-brand`（新插件）、`packages/client/ui-interactive`（新插件）、`apps/desktop/installer/assets/brand*.png`、`apps/web/public`、`apps/desktop/resources`、`apps/desktop/src/locale.ts`、`packages/client/locale/src/locales/*.ts` 与 `packages/client/ui-agent-preset/src/client/{locales,guide-locales}.ts` 已改为 Guncat Work 展示；设置界面的 `DSH` 展示统一替换为 Guncat Work（`$DSH_HOME` 等内部环境变量名保留）。
+- **隐藏入口与停用插件**：`packages/bundle/web-app/cordis.patch.yml` 禁用 `desktop-product-telemetry`、`product-analytics`、`message-feedback`、`ui-message-feedback`、`deepseek-chat-import`、`session-log-deepseek`、`session-telemetry-otel`、`ui-settings-session-log`、`action-cards`、`client-ui-action-cards`、`creation-recommendations`、`client-ui-creation-recommendations`、`plugin-recommendations`、`client-ui-plugin-recommendations`；合并上游时保留这些 disabled 行，不要用上游默认值覆盖。
+- **模式名称与排序**：`packages/bundle/web-app/presets/*.patch.yml` 与 `packages/bundle/sdk-preset/presets/*.patch.yml` 中隐藏 `preset-chat`（`disabled: true`）；`preset-interactive` 的 `order` 改为 0，官方模式顺序为 `standard:1`、`minimal:2`、`ptc:3`、`cordis:4`。显示名在 `packages/client/ui-agent-preset/src/client/locales.ts`（工作模式-标准/极简/PTC/创造、交互模式），预设 id 保持不变。用户 profile 里的自定义 `OPS (PTC)` 模式不在本仓库、未改动。
+- **OpenUI 运行时依赖**：`packages/client/web/src/platform.ts` 与 `seed.ts` 把 `zod/v4`、`zod/v4/core` 加入浏览器模块表，使 `ui-interactive` 使用 OpenUI 时无需内联 zod（否则会引入 `node:process`/`node:path`/`node:url` 导致插件导入失败）。合并上游时若重排 platform 模块，必须保留这两个子路径。
+- **安装器与打包**：`apps/desktop/installer/path.nsh` 去掉 `TempFileName`/磁盘空间误报探测；`apps/desktop/scripts/installer-directories.nsh` 用 `FileExists` 校验暂存目录（NSIS `CreateDirectory` 成功也可能置错误标志）；`apps/desktop/scripts/electron-builder-config.mjs`、`package-target.ts`、`prepare-dsh.ts` 与 `app-cast` 的 Windows 构建兼容改动；`apps/desktop/installer/assets/brand*.png` 固定为 600×196 / 1200×392。
+- **流程与文档**：`AGENTS.md`、`README*.md`、`SAFETY*.md`、`CONTRIBUTING*.md`、`docs/guncat-work-9.0.0*.md` 与 `docs/user/` 的展示清理和安装说明；上游技术文档（`docs/architecture*`、`docs/testing*` 等）不改。
+- **合入方法**：先合并上游，再按本清单回放 Guncat Work 的 fork 改动；不要用上游整文件覆盖上述已偏离文件；每次上游升级后按 `docs/guncat-work-9.0.0*.md` 的最简流程重新打包并实际安装一次。

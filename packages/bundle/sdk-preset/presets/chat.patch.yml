@@ -5,6 +5,7 @@
 - insert:
     - id: preset-chat
       name: '@deepseek-ai/dsh-agent-preset'
+      disabled: true
       config:
         id: chat
         order: 2

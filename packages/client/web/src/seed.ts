@@ -1,9 +1,11 @@
 /** Initial module manifests; owned Client libraries are compiled before shell assembly. */
 import * as Cordis from '@deepseek-ai/cordis'
 import * as Zod from 'zod'
+import * as ZodV4 from 'zod/v4'
+import * as ZodV4Core from 'zod/v4/core'
 import * as ClientStore from '@deepseek-ai/dsh-client-store'
 import type { DshClientModuleManifest } from '@deepseek-ai/dsh-package-manifest'
-import { STATIC_MODULE_MANIFEST_EXPORT, type PlatformModule } from './platform.ts'
+import { CLIENT_NODE_SHIMS, STATIC_MODULE_MANIFEST_EXPORT, type PlatformModule } from './platform.ts'
 
 /** Read the manifest a `staticLinked` library exports beside its ordinary exports. */
 function compiledModule(id: string, namespace: object): DshClientModuleManifest {
@@ -31,6 +33,11 @@ export function getStaticModules(): readonly DshClientModuleManifest[] {
   return Object.values({
     '@deepseek-ai/cordis': platform('@deepseek-ai/cordis', Cordis),
     'zod': platform('zod', Zod),
+    'zod/v4': platform('zod/v4', ZodV4),
+    'zod/v4/core': platform('zod/v4/core', ZodV4Core),
+    'node:process': platform('node:process', CLIENT_NODE_SHIMS['node:process']),
+    'node:path': platform('node:path', CLIENT_NODE_SHIMS['node:path']),
+    'node:url': platform('node:url', CLIENT_NODE_SHIMS['node:url']),
     '@deepseek-ai/dsh-client-store': compiledModule('@deepseek-ai/dsh-client-store', ClientStore),
   } satisfies Partial<Record<PlatformModule, DshClientModuleManifest>>)
 }

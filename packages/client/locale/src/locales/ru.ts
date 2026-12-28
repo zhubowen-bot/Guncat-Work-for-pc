@@ -34,7 +34,7 @@ export const ru = {
   'collapse': 'Свернуть',
   'expand': 'Развернуть',
   'back': 'Назад',
-  'brand.localBuild': 'Локальная сборка DSH',
+  'brand.localBuild': 'Локальная сборка Guncat Work',
   'workspace.defaultName': 'Рабочее пространство по умолчанию',
   'unknown': 'Неизвестно',
   'none': 'Нет',
