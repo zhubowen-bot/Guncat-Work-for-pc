@@ -68,7 +68,6 @@ export {
   weeklyTime,
 } from './domain.ts'
 
-
 declare module '@deepseek-ai/cordis' {
   interface Events {
     /**

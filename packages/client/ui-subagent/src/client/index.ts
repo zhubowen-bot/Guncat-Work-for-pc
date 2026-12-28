@@ -20,8 +20,7 @@ import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-sessio
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { en, ja, es, fr, de, ru, pt, NS, zh, type SubagentKey } from './locales.ts'
-
+import { NS, zh, type SubagentKey } from './locales.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Subagent catalog and read-only composer copy. */
@@ -64,7 +63,7 @@ function SubagentActivityIcon(): ReactNode {
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-subagent: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'ui-subagent: dictionaries')
   const t = ctx.locale.bind(NS)
   // The Session panel provides the service; the entries below do not wait for it.
   ctx.inject(['sessionPanelActivities'], (scope) => {

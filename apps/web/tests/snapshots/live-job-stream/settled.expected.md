@@ -1,9 +1,0 @@
-- region "Background jobs":
-  - heading "Background jobs" [level=2]:
-    - button "Background jobs" [expanded]
-  - text: 1 total
-  - list:
-    - listitem:
-      - 'button "signal: SIGTERM; web e2e cancellation Emit one live line then hold {{age}}"':
-        - 'img "signal: SIGTERM; web e2e cancellation"'
-        - text: Emit one live line then hold {{age}}

@@ -58,7 +58,6 @@
     "react": "^19.3.1",
     "@deepseek-ai/dsh-action-cards": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*"
   },
   "files": [

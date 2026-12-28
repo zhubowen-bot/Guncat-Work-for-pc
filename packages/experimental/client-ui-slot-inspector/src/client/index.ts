@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-experimental-inspector/client'
-import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
+import { NS, zh } from './locales.ts'
 import { createSlotTreeSource } from './sources.ts'
 import { SlotInspectorView } from './SlotInspector.tsx'
 
@@ -18,7 +18,7 @@ export const inject = ['slots', 'locale']
  * @param ctx - Client plugin context owning dictionaries and registrations.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { en, ja, es, fr, de, ru, pt, zh }), 'slot-inspector: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'slot-inspector: dictionaries')
   const t = ctx.locale.bind(NS)
   const tree = createSlotTreeSource(ctx)
   ctx.slots.inject('devtools.bottom.tab', () => ctx.slots.register({

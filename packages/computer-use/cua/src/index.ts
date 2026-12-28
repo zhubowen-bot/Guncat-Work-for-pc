@@ -118,7 +118,6 @@ export interface CuaConfig {
 /** Validate shared configuration for native providers. */
 export const CuaConfig = Schema.object(CuaConfigFields) satisfies Schema<Record<string, unknown>, CuaConfig>
 
-
 function executionAgent(execution: Readonly<ToolExecution>): Agent {
   if (!execution.agent) throw new ToolContextUnavailableError('dsh-cua requires an agent-owned execution')
   return execution.agent

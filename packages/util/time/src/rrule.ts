@@ -634,7 +634,6 @@ function nextOccurrence(prepared: PreparedRRule, after: number): string | undefi
   return next === undefined ? undefined : new Date(next).toISOString()
 }
 
-
 /** Parsed two-line DTSTART/RRULE value with bounded occurrence arithmetic. */
 export class RRule {
   private constructor(private readonly prepared: PreparedRRule) {}

@@ -13,18 +13,14 @@
       "node"
     ]
   },
-  // Browser e2e/snapshot/perf tests under tests/ default to the Host aggregate
-  // (tsconfig.host.json) because they boot the Host spine and read Host Cordis
-  // Context merges. Client-face tests and harnesses under tests/ use the
-  // `*.client.*` suffix so this project and tsconfig.host.json partition tests/
-  // by glob without per-file lists.
   "include": [
     "src",
     "tests/**/*.client.*"
   ],
   "references": [
-    { "path": "../../packages/experimental/auto-review" },
-    { "path": "../../packages/experimental/webworker-runtime/tsconfig.client.json" },
+    {
+      "path": "../../packages/experimental/auto-review"
+    },
     {
       "path": "../../packages/client/store"
     },
@@ -33,12 +29,6 @@
     },
     {
       "path": "../../packages/client/modules/tsconfig.client.json"
-    },
-    {
-      "path": "../../packages/test-support/client-runtime"
-    },
-    {
-      "path": "../../packages/test-support/remote-mock"
     }
   ]
 }

@@ -13,7 +13,7 @@ const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.u
   dependencies: Record<string, string>
 }
 /** electron-builder ships the manifest `dependencies` next to the main bundle; Electron provides `electron` and Node. */
-const mainProcessImports = { packages: new Set(['electron', ...Object.keys(manifest.dependencies)]), nodeBuiltins: true }
+const mainProcessImports = { packages: new Set(['electron', 'utf-8-validate', 'bufferutil']), nodeBuiltins: true }
 /**
  * The `require` polyfill of a sandboxed preload resolves only these modules
  * (Electron: Process Sandboxing, "Preload scripts").
@@ -95,7 +95,7 @@ export default defineConfig([
     fixedExtension: false,
     dts: false,
     clean: false,
-    deps: { neverBundle: ['electron'] },
+    deps: { alwaysBundle: [/^electron-updater(?:\/|$)/, /^semver$/, /^ws$/, /^@deepseek-ai\/dsh-api-gateway(?:\/|$)/, /^@deepseek-ai\/dsh-error$/, /^@deepseek-ai\/cordis$/], neverBundle: ['electron'] },
   },
   ...(['preload-app', 'preload-welcome', 'preload-platform-account', 'preload-mandatory', 'preload-update-dialog'] as const).map(name => ({
     // Sandboxed Electron preloads run as CommonJS even though the application package is ESM.

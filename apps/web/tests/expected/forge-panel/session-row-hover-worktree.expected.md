@@ -1,1 +1,0 @@
-- text: dsh-{{worktree}} 工作树 · 基于 release

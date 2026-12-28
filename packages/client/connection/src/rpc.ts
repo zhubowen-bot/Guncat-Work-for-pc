@@ -235,7 +235,6 @@ export interface HostConnectionHandle {
    */
   createPeer(options: { readonly principal: Principal; readonly interactions?: 'answer' | 'none' }): PeerScope
 
-
 }
 
 /** Transport-independent Fetch handler used by HTTP and worker carriers. */

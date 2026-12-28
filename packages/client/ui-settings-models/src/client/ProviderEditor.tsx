@@ -1,3 +1,4 @@
+import { zh } from './locales.ts'
 /**
  * Edits one provider through field-level settings mutations so unshown configuration survives. Keep keys
  * write-only and leave a new pi-ai profile without a key reference when the user supplies no key. Reveal
@@ -26,7 +27,6 @@ import { protocolLabel } from './protocol-label.ts'
 import { protocolNeedsKey, protocolReasoningLevels } from './protocol-rules.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
-import type { en } from './locales.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
 import { ModelsGuideLink } from './ModelsGuideLink.tsx'
 import { RetryPolicyEditor, retryPolicyDefaults, retryPolicyFailure } from './RetryPolicyEditor.tsx'
@@ -42,8 +42,6 @@ interface SaveFailure {
   /** Whether the settings write refused the profile, which the models guide explains how to correct. */
   refused?: true
 }
-
-
 
 /** Props of {@link ProviderEditor}. */
 export interface ProviderEditorProps {
@@ -85,7 +83,7 @@ export interface ProviderEditorProps {
   /** Redacted checks for the profile's named reference or the provider's native variables. */
   credentialChecks?: Readonly<Record<string, CredentialInfo>>
   /** Section copy. */
-  t: (key: keyof typeof en) => string
+  t: (key: keyof typeof zh) => string
   /** Disable writes (read-only settings provider). */
   readOnly: boolean
   /** Render only the credential field and actions, without provider settings. */
@@ -95,11 +93,11 @@ export interface ProviderEditorProps {
   /** Give the credential field initial focus when this editor mounts. */
   autoFocusCredential?: boolean
   /** Override the dismiss action copy. */
-  cancelLabelKey?: keyof typeof en
+  cancelLabelKey?: keyof typeof zh
   /** Override the idle commit action copy. */
-  submitLabelKey?: keyof typeof en
+  submitLabelKey?: keyof typeof zh
   /** Override the in-flight commit action copy. */
-  submitBusyLabelKey?: keyof typeof en
+  submitBusyLabelKey?: keyof typeof zh
   /** Close the editor; `changed` reports whether an Apply committed. */
   onClose: (changed: boolean) => void
   /** Called on a credential form submission before the save starts. */

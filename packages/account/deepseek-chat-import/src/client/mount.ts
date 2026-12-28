@@ -14,7 +14,7 @@ import { ImportToast, type ImportFailureNotice, type ImportToastInjected } from 
 import type {
   DeepseekChatImportAccount, DeepseekChatImportAccountSource, DeepseekChatImportInjected, DeepseekChatImportOutcome,
 } from './ImportSessions.tsx'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import { NS, zh } from './locales.ts'
 import { importFromAccount, uploadArchive } from './upload.ts'
 import type { UploadAnswer } from './upload.ts'
 
@@ -27,7 +27,7 @@ export const inject = ['remote', 'slots', 'locale', 'sessions']
  * @param ctx - Context injecting the mounted `deepseekChatImport` Remote namespace.
  */
 function registerUi(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'deepseek-chat-import: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'deepseek-chat-import: dictionaries')
   const lifetime = new AbortController()
   ctx.effect(() => () => { lifetime.abort() }, 'deepseek-chat-import: account source lifetime')
   // The account import needs the Host's account service, which `limits` reports, and this page's account UI,

@@ -675,7 +675,6 @@ function Notice({ children, action }: { readonly children: ReactNode; readonly a
   )
 }
 
-
 function OrphanReviews({ path, actions, t }: PropsLocale<typeof NS> & {
   readonly path: string
   readonly actions: ReviewActions

@@ -1,3 +1,4 @@
+import { zh } from './locales.ts'
 /**
  * Shows confirmed credential state and opens provider editors in place. Keep visited add panels mounted so
  * switching preserves drafts. Prevent switching during a write or endpoint check so the initiating panel
@@ -20,7 +21,6 @@ import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
 import { ModelsGuideLink } from './ModelsGuideLink.tsx'
-import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
 /** Injected dependencies of {@link ModelsSection} (slot `inject`). */
@@ -36,7 +36,7 @@ export interface ModelsSectionInjected {
   /** Settings schema and immutable path callbacks. */
   schema: SettingsSchemaOperations
   /** Section copy. */
-  t: (key: keyof typeof en) => string
+  t: (key: keyof typeof zh) => string
 }
 
 /**
@@ -140,7 +140,7 @@ function DraftProviderEditor({ draft, credentialChecks, schema, operations, t, r
   readonly credentialChecks: ProviderEditorProps['credentialChecks']
   readonly schema: SettingsSchemaOperations
   readonly operations: ModelsOperations
-  readonly t: (key: keyof typeof en) => string
+  readonly t: (key: keyof typeof zh) => string
   readonly readOnly: boolean
   readonly onClose: (changed: boolean, target: ProviderIdentity) => void
   readonly onBusyChange: (busy: boolean) => void

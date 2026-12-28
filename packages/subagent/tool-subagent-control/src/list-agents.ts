@@ -9,7 +9,6 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import { ROOT_AGENT_NAME } from '@deepseek-ai/dsh-subagent'
 import type { SubagentDescendantListEntry } from '@deepseek-ai/dsh-subagent'
 
-
 type ListAgentsStatus = 'running' | 'inactive' | 'corrupt' | 'unsupported' | 'unavailable'
 
 /** One model-facing tree member; unreadable branches report their failure as status. */

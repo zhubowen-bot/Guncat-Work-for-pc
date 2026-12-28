@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { CuaActionRow, type CuaActionRowFace, type CuaHostView } from './ActionRow.tsx'
-import { de, en, es, fr, ja, NS, pt, ru, zh, type CuaActionLocaleKey } from './locales.ts'
+import { NS, zh, type CuaActionLocaleKey } from './locales.ts'
 import { readNativePlatforms } from '../native-provider.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -27,7 +27,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  * @param ctx Browser plugin context providing `slots` and `locale`.
  */
 export function registerCuaActionRows(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'cua-actions.dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'cua-actions.dictionaries')
   const host = createSnapshotStore<CuaHostView>({ platform: null })
   ctx.inject(['remote:pluginInventory'], (scope) => {
     let current = true

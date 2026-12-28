@@ -30,8 +30,8 @@ export function bundleCatalogEntry(bundle: BundleInfo): { name: string; title: s
   const description = bundle.meta?.description ?? bundle.description ?? ''
   return {
     name: bundle.name,
-    title: typeof title === 'string' ? title : title.en,
-    description: typeof description === 'string' ? description : description.en,
+    title: typeof title === 'string' ? title : title.zh,
+    description: typeof description === 'string' ? description : description.zh,
     enabled: bundle.enabled,
   }
 }

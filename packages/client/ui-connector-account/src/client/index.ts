@@ -14,7 +14,7 @@ import {
   ConnectorAccountActivationEntry, ConnectorAccountBadgeEntry, ConnectorAccountFactory, ConnectorAccountSectionEntry,
   ConnectorAccountToastEntry,
 } from './components.tsx'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import { NS, zh } from './locales.ts'
 import { BrowserAccounts } from './state.ts'
 import type { ConnectorAccountFace } from './types.ts'
 
@@ -45,7 +45,7 @@ function registerBundle(ctx: Context, face: ConnectorAccountFace, packageName: s
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'connector-account: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'connector-account: dictionaries')
   const remote = ctx.remote.connectorAccounts
   const browser = new BrowserAccounts(ctx, remote)
   ctx.effect(() => async () => { await browser.dispose() }, 'connector-account: stream')

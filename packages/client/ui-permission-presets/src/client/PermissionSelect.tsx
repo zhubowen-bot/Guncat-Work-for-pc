@@ -155,7 +155,6 @@ export function PermissionSelect({
     }
   })
 
-
   const confirmationTitle = confirmation === AUTO_REVIEW
     ? t('auto.confirm.title')
     : t('confirm.title')

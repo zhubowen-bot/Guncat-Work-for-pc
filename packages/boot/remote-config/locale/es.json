@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Configuración remota",
-    "description": "Obtener la configuración periódicamente y ofrecer valores almacenados a otros complementos."
-  }
-}

@@ -1,3 +1,4 @@
+import { zh } from './locales.ts'
 /**
  * Link to the user guide for the Models page, shown below a provider
  * configuration failure that the guide explains how to correct.
@@ -9,13 +10,12 @@
  */
 
 import type { ReactNode } from 'react'
-import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
 /** Props of {@link ModelsGuideLink}. */
 export interface ModelsGuideLinkProps {
   /** Localizer for the label and the address. */
-  t: (key: keyof typeof en) => string
+  t: (key: keyof typeof zh) => string
 }
 
 /**

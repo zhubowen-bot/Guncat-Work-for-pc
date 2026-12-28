@@ -105,7 +105,6 @@ export interface Config {
   readonly ownerCredentialFile?: string
 }
 
-
 /**
  * The share state one viewer request is decided against, read from this host's published share.
  *

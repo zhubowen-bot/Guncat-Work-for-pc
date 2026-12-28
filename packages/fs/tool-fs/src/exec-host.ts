@@ -38,7 +38,6 @@ export async function localFiles(ctx: Context, exec: ToolExecution): Promise<Cal
   return { fs: ctx.fs, resolveOptions: await sessionResolveOptions(ctx, exec) }
 }
 
-
 /**
  * Selects the files of each call for the file tools of one plugin. While an `execHosts` service is loaded, it
  * holds the exec-host file functions defined once for that service.

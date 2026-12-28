@@ -155,7 +155,6 @@ export interface DeepSeekAdapterOptions<Connection extends DeepSeekConnectionOpt
   resolveHeaders?: (request: DeepSeekLlmApiHeaderRequest) => Readonly<Record<string, string>>
 }
 
-
 /** Adapter-level request defaults (from plugin config). */
 export interface RequestDefaults {
   thinking?: 'enabled' | 'disabled' | undefined

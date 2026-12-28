@@ -32,7 +32,6 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-
 const { version: HARNESS_VERSION } = createRequire(import.meta.url)('../package.json') as { version: string }
 const KEY = credentialKey('deepseek-account-platform', 'default')
 const DEVICE = credentialKey('deepseek-account-platform', 'device')

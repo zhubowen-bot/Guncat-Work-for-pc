@@ -17,7 +17,6 @@ import type {
   SessionAddress, SessionProjectionBaseline, SessionProjectionValues, SessionProjectionsValue, SessionWaitOutput, SessionHistoryRecord,
 } from '../types.ts'
 
-
 /** Session snapshots do not share lifetime with passive subscriptions. */
 export class HistoryController {
 

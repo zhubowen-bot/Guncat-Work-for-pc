@@ -199,8 +199,6 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'readAloud/plan': 'owner-only', // owner read-aloud
   'readAloud/sample': 'owner-only', // owner read-aloud; billed to the owner
   'readAloud/synthesize': 'owner-only', // owner read-aloud
-  'claudeCodeMods/pressBand': 'owner-only', // owner Claude Code mods UI
-  'claudeCodeMods/watchBand': 'owner-only', // owner Claude Code mods UI
   'cotTranslation/limits': 'owner-only', // owner chain-of-thought translation UI
   'cotTranslation/translate': 'owner-only', // owner chain-of-thought translation UI
   'cuaAccess/animationsAvailable': 'owner-only', // owner computer-use permissions

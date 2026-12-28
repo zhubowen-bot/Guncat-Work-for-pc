@@ -10,7 +10,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-session-auto-resume/remote'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionAutoResumeView } from '../types.ts'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import { NS, zh } from './locales.ts'
 import { RecoveryCard, type SessionAutoResumeInjected } from './RecoveryCard.tsx'
 
 /** Services the browser half reads. */
@@ -82,7 +82,7 @@ function follow(ctx: Context): () => void {
  * @param ctx - Context injecting the mounted `sessionAutoResume` Remote namespace.
  */
 function registerUi(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'session-auto-resume: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'session-auto-resume: dictionaries')
   ctx.remoteAccess.whenAccess('sessionAutoResume/watch', () => follow(ctx))
 }
 

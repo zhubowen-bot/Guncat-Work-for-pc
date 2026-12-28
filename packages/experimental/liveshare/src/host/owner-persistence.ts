@@ -17,7 +17,6 @@ import type { OwnerShare, ShareAccessSummary } from './owner-types.ts'
 import type { ViewerPluginPolicy } from './viewer-capability-types.ts'
 import { isRecord } from './wire-json.ts'
 
-
 /** One share as the owner state file stores it. */
 export interface PersistedOwnerShare {
   readonly shareId: string

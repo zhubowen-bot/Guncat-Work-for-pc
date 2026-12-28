@@ -58,7 +58,6 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-client-ui-dockkit": "workspace:*",
     "@deepseek-ai/dsh-client-shortcuts": "workspace:*",

@@ -10,7 +10,6 @@ export interface TerminalInjected {
   readonly keyedHooks: { readonly terminal: (key: string) => HostObservable<TerminalViewState> }
 }
 
-
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   interface SidebarRightTabParamsMap {
     /** An existing Host terminal selected from the Session terminal list. */

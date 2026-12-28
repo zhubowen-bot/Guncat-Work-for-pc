@@ -17,9 +17,7 @@ import { AddRemoteWorkspace, type AddRemoteWorkspaceFace } from './AddRemoteWork
 import { ExecHostMark } from './ExecHostMark.tsx'
 import { ExecHostRow } from './ExecHostRow.tsx'
 import { ExecHostList } from './hosts.ts'
-import { de, en, es, fr, ja, pt, ru, NS, zh } from './locales.ts'
-
-/** Services the plugin needs before it registers. */
+import { NS, zh } from './locales.ts'/** Services the plugin needs before it registers. */
 export const inject = ['remote', 'slots', 'locale']
 
 /** The mark's id in `conversation.hero.workspace.mark`. */
@@ -80,7 +78,7 @@ function offerRemoteWorkspaces(ctx: Context, hosts: SnapshotStore<readonly ExecH
  * @param ctx - the browser plugin context, whose `remote:execHostOption` namespace is mounted.
  */
 function registerUi(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'execHost: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'execHost: dictionaries')
   const hosts = new ExecHostList(ctx)
   ctx.effect(() => async () => { await hosts.dispose() }, 'execHost: host list')
   offerRemoteWorkspaces(ctx, hosts.store)

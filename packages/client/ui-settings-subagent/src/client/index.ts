@@ -23,8 +23,7 @@ import { SubagentLimitsCardController } from './subagent-limits-card-controller.
 import {
   SUBAGENT_MODEL_SELECTION_NS, SubagentModelSelectionCardController,
 } from './subagent-model-selection-card-controller.ts'
-import { en, ja, es, fr, de, ru, pt, zh, type SubagentSettingsLocaleKey } from './locales.ts'
-
+import { zh, type SubagentSettingsLocaleKey } from './locales.ts'
 export type { SubagentCardProps } from './SubagentCard.tsx'
 export type { SubagentCardFace } from './subagent-card-controller.ts'
 export type { SubagentLimitsCardFace, SubagentLimitsCardState, SubagentLimitsSettings } from './subagent-limits-card-controller.ts'
@@ -58,7 +57,7 @@ export const inject = ['slots', 'locale', 'remote', 'remote:models', 'configForm
  */
 export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-settings-subagent: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'ui-settings-subagent: dictionaries')
   const limits = new SubagentLimitsCardController(ctx.configForms.get(SUBAGENT_NS))
   ctx.effect(() => () => { limits.dispose() }, 'ui-settings-subagent: limits form subscription')
   const models = new SubagentModelSelectionCardController(

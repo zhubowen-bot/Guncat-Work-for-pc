@@ -154,7 +154,6 @@ export type FileOperationRequest =
     readonly basisMaxBytes: number
   }
 
-
 /** File metadata; `type` follows symbolic links except for `lstat`, which reports `symlink`. */
 export interface FileOperationInfo {
   readonly version: string

@@ -159,7 +159,6 @@ async function fullGroupSession(bot: QQBot, frame: GatewayDispatch, now: number)
   return messageSession(bot, frame, 'group', now, true)
 }
 
-
 // ---------------------------------------------------------------------------------------------------------------
 // Messages
 

@@ -11,8 +11,7 @@ import type {} from '@deepseek-ai/dsh-action-cards/remote'
 import { ACTION_CARD_FENCE, ActionCardTail, HiddenCardBlock, type TailInjected } from './Card.tsx'
 import { SettingsRow, type CardSettings, type SettingsRowInjected } from './SettingsRow.tsx'
 import { ActionCardRegistry } from './registry.ts'
-import { de, en, es, fr, ja, pt, ru, zh, type ActionCardKey } from './locales.ts'
-
+import { zh, type ActionCardKey } from './locales.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { actionCards: ActionCardKey }
 }
@@ -38,7 +37,7 @@ export function apply(ctx: Context): void {
   // Built at the plugin's top level: kinds register into it from their own apply.
   const registry = new ActionCardRegistry(ctx)
   ctx.reflect.provide('actionCards', registry)
-  ctx.effect(() => ctx.locale.register('actionCards', { en, zh, ja, es, fr, de, ru, pt }), 'action-cards: locale')
+  ctx.effect(() => ctx.locale.register('actionCards', { zh }), 'action-cards: locale')
   ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
     name: 'conversation.chat.turnTail', id: '@deepseek-ai/dsh-client-ui-action-cards', locale: 'actionCards',
     inject: (sessionId: SessionId): TailInjected => ({

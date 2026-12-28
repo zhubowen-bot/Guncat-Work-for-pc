@@ -18,9 +18,7 @@ import { ImportServersController } from './import-store.ts'
 import { ImportServersOverlay } from './ImportServersAction.tsx'
 import { AddServerDialog } from './AddServerDialog.tsx'
 import { StdioEnableConfirmation } from './StdioEnableConfirmation.tsx'
-import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
-
-/** Dictionary namespace owned by this plugin. */
+import { zh } from './locales.ts'/** Dictionary namespace owned by this plugin. */
 const NS = 'connectors'
 /** The section's id in `ctx.pluginSections` and key in `plugins.section.detail`. */
 const SECTION_ID = 'connectors'
@@ -37,7 +35,7 @@ export const inject = ['slots', 'locale', 'remote', 'remote:pluginManager']
  * @returns the disposer that withdraws the custom servers registrations before their Remote.
  */
 export async function mountConnectors(ctx: ClientContext, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'connectors: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'connectors: dictionaries')
   const controller = new ConnectorsController(ctx)
   ctx.effect(() => () => { controller.dispose() }, 'connectors: controller')
   ctx.effect(() => {

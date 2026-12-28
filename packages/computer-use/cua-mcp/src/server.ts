@@ -97,7 +97,6 @@ const INSTRUCTIONS = 'DeepSeek Harness Computer Use: observe and operate desktop
   + 'object; program state persists across calls on this connection. A call may ask the user for access to an application '
   + 'or control of the system mouse and keyboard. Call cua_reset to discard program state.'
 
-
 const NO_PROVIDER = 'Computer Use is not available on this Host: the cua-mcp profile has no active CUA provider. '
   + 'Providers exist for macOS and native Windows; on those Hosts the server\'s stderr names why the provider did not start.'
 

@@ -37,7 +37,7 @@ import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { createSectionLedger, type PluginSectionRegistry } from './section-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
-import { en, ja, es, fr, de, ru, pt, zh, type PluginManagerLocaleKey } from './locales.ts'
+import { zh, type PluginManagerLocaleKey } from './locales.ts'
 import { createNavigationStore, MINE_SIDEBAR_WIDTH_STORAGE_KEY } from './navigation-store.ts'
 import { followCompletedUpgrades, followRemovedPackages } from './removed-package-selection.ts'
 import type {} from './slot-contract.ts'
@@ -120,7 +120,7 @@ export const inject = [
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-plugin-manager: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'ui-plugin-manager: dictionaries')
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'plugins.detail.shell', scope: 'root', locale: NS,
   }, PluginDetailShell), 'ui-plugin-manager: detail shell factory')

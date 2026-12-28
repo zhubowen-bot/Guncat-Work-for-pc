@@ -13,8 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BrowseFlowInjected, DirectoryBrowserDialogProps } from './flow.ts'
 import { BrowseDirectoryFlow, DirectoryBrowserDialog } from './flow.ts'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
-
+import { NS, zh } from './locales.ts'
 export type { DirectoryBrowserDialogProps } from './flow.ts'
 export type { DirectoryBrowserListing } from './DirectoryBrowser.tsx'
 
@@ -56,7 +55,7 @@ export const inject = ['slots', 'uiWorkspace', 'locale']
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'directory-picker-browse: dialog dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'directory-picker-browse: dialog dictionaries')
 
   const injected = (): BrowseFlowInjected => ({
     listDirectory: (path, signal) => ctx.uiWorkspace.listDirectory(path, signal),

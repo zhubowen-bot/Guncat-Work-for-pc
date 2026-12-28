@@ -20,11 +20,8 @@ import {
   LOCALE_ID_PATTERN, LOCALE_IDS, LOCALE_PREFERENCE_FIELD, LOCALE_SETTINGS_NAMESPACE,
   type BuiltInLocaleId, type LocaleId, type LocaleSettings,
 } from '../locale-settings.ts'
-import { en, ja, es, fr, de, ru, pt, zh, type CommonKey } from '../locales/index.ts'
-import {
-  en as settingsEn, ja as settingsJa, es as settingsEs, fr as settingsFr,
-  de as settingsDe, ru as settingsRu, pt as settingsPt, zh as settingsZh, type SettingsLocaleKey,
-} from '../locales/settings.ts'
+import { zh, type CommonKey } from '../locales/index.ts'
+import { zh as settingsZh, type SettingsLocaleKey } from '../locales/settings.ts'
 import type { LanguageRowInjected } from './LanguageRow.tsx'
 import { LanguageRow } from './LanguageRow.tsx'
 import { createLanguageRowStore } from './settings-store.ts'
@@ -107,7 +104,7 @@ declare module '@deepseek-ai/cordis' {
  * zh because a browser naming no registered language is the reader least
  * likely to read Chinese.
  */
-export const FALLBACK_LOCALE: BuiltInLocaleId = 'en'
+export const FALLBACK_LOCALE: BuiltInLocaleId = 'zh'
 
 /** Shared namespace for shell-level texts. */
 export const COMMON_NS = 'common'
@@ -117,8 +114,7 @@ export const SETTINGS_NS = 'settings.locale'
 
 /** The baseline locales required by typed dictionary registrations. */
 const BUILT_IN_LOCALE_METADATA = {
-  zh: { label: '中文', fallback: 'en' },
-  en: { label: 'English' },
+  zh: { label: '中文' },
 } as const satisfies Record<BuiltInLocaleId, Omit<LocaleDefinition, 'id'>>
 const BUILT_IN_LOCALES: readonly LocaleDefinition[] = Object.freeze(
   LOCALE_IDS.map(id => Object.freeze({ id, ...BUILT_IN_LOCALE_METADATA[id] })),
@@ -214,10 +210,7 @@ export class LocaleRuntime {
    */
   resolveText(text: LocalizedText): string {
     if (typeof text === 'string') return text
-    return this.fallbackChain(this.snapshot.active).reduceRight(
-      (resolved, locale) => text[localeKey(locale)] ?? resolved,
-      text.en,
-    )
+    return text[localeKey(this.snapshot.active)] ?? text.zh
   }
 
   /**
@@ -580,11 +573,8 @@ export async function apply(ctx: ClientContext): Promise<void> {
   }
   const host = ctx.configForms.get<LocaleSettings>(LOCALE_SETTINGS_NAMESPACE)
   const locale = new LocaleRuntime(ctx, host, bootstrap)
-  for (const [id, label] of [['ja', '日本語'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['ru', 'Русский'], ['pt', 'Português']] as const) {
-    ctx.effect(() => locale.addLanguage({ id, label, fallback: 'en' }), `locale: ${id} language`)
-  }
-  ctx.effect(() => locale.register(COMMON_NS, { zh, en, ja, es, fr, de, ru, pt }), 'locale: common dictionaries')
-  ctx.effect(() => locale.register(SETTINGS_NS, { zh: settingsZh, en: settingsEn, ja: settingsJa, es: settingsEs, fr: settingsFr, de: settingsDe, ru: settingsRu, pt: settingsPt }), 'locale: settings dictionaries')
+  ctx.effect(() => locale.register(COMMON_NS, { zh }), 'locale: common dictionaries')
+  ctx.effect(() => locale.register(SETTINGS_NS, { zh: settingsZh }), 'locale: settings dictionaries')
   ctx.provide('locale', locale)
   if (bridge !== undefined) {
     ctx.on('locale/change', (snapshot) => { bridge.onChange(snapshot.active) })

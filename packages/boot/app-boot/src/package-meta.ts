@@ -121,9 +121,9 @@ function fallbackText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined
 }
 
-function dictionariesOf(englishPath: string, specifier: string, parentURL: string): Map<string, DisplayFields> {
+function dictionariesOf(chinesePath: string, specifier: string, parentURL: string): Map<string, DisplayFields> {
   const dictionaries = new Map<string, DisplayFields>()
-  for (const entry of readdirSync(dirname(englishPath), { withFileTypes: true })) {
+  for (const entry of readdirSync(dirname(chinesePath), { withFileTypes: true })) {
     if (!entry.name.endsWith('.json')) continue
     const resource = `${specifier}/locale/${entry.name}`
     const language = entry.name.slice(0, -5)
@@ -131,8 +131,8 @@ function dictionariesOf(englishPath: string, specifier: string, parentURL: strin
     const id = language.toLowerCase()
     if (dictionaries.has(id)) throw new Error(`${resource} duplicates locale ${id}`)
     const file = resolvePluginResource(resource, parentURL)
-    if (dirname(file) !== dirname(englishPath)) {
-      throw new Error(`${resource}: ${file} must share the English locale directory ${dirname(englishPath)}`)
+    if (dirname(file) !== dirname(chinesePath)) {
+      throw new Error(`${resource}: ${file} must share the Chinese locale directory ${dirname(chinesePath)}`)
     }
     const parsed = readObject(file)
     const meta = parsed.meta === undefined ? undefined : objectOf(parsed.meta, `${file}: meta`)
@@ -152,7 +152,7 @@ function localizedText(
     return value === undefined ? [] : [[language, value]]
   })
   if (entries.length === 0) return fallback
-  return { en: fallback ?? finalFallback, ...Object.fromEntries(entries) }
+  return { zh: fallback ?? finalFallback, ...Object.fromEntries(entries) }
 }
 
 /**
@@ -176,8 +176,8 @@ export function readPluginMeta(specifier: string, parentURL: string): PluginLoca
   const packageName = barePackageName(specifier)
   if (packageName === undefined) return undefined
   try {
-    const englishPath = optionalResourcePath(`${specifier}/locale/en.json`, parentURL)
-    const dictionaries = englishPath === undefined ? new Map<string, DisplayFields>() : dictionariesOf(englishPath, specifier, parentURL)
+    const chinesePath = optionalResourcePath(`${specifier}/locale/zh.json`, parentURL)
+    const dictionaries = chinesePath === undefined ? new Map<string, DisplayFields>() : dictionariesOf(chinesePath, specifier, parentURL)
     const manifestPath = packageName === specifier ? optionalResourcePath(`${specifier}/package.json`, parentURL) : undefined
     const manifest = manifestPath === undefined ? undefined : readObject(manifestPath)
     const title = localizedText('title', dictionaries, fallbackText(manifest?.name), specifier)

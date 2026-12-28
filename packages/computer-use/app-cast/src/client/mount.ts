@@ -16,9 +16,7 @@ import { FloatLayer } from './FloatLayer.tsx'
 import { CastFloats, type CastFloatsState } from './floats.ts'
 import type { FloatBounds, FloatRect } from './float-geometry.ts'
 import { AppCastClient } from './runtime.ts'
-import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
-
-/** Latest overlay data, target size in native window units and configured frames per second. */
+import { zh } from './locales.ts'/** Latest overlay data, target size in native window units and configured frames per second. */
 export interface OverlayOwner {
   readonly data: AppCastOverlayData['data']
   readonly width: number
@@ -95,7 +93,7 @@ function register(ctx: Context, reconnectDelay: () => number): void {
     window.addEventListener('resize', resized)
     return () => { window.removeEventListener('resize', resized) }
   })
-  ctx.effect(() => ctx.locale.register('appCast', { zh, en, ja, es, fr, de, ru, pt }))
+  ctx.effect(() => ctx.locale.register('appCast', { zh }))
   const layer: CastLayerInjected = {
     hooks: { windows: runtime.windows, floats: floats.state },
     raise: (id) => { floats.raise(id) },

@@ -30,8 +30,7 @@ import { GoalCommandReference } from './GoalCommandReference.tsx'
 import { goalCommandInputDefinition } from './goal-command-input.ts'
 import { goalCommandReferenceRule } from './user-text-rules.ts'
 export type {} from './user-text-rules.ts'
-import { en, ja, es, fr, de, ru, pt, zh, type GoalKey } from './locales.ts'
-
+import { zh, type GoalKey } from './locales.ts'
 export { GoalBar, GoalDock } from './GoalBar.tsx'
 export type {
   GoalActionResult, GoalBarActions,
@@ -65,7 +64,7 @@ export const inject = ['slots', 'sessions', 'remote', 'remote:goals', 'locale', 
 export function apply(ctx: ClientContext): void {
   ctx.uiConversation.events.register(goalCommandInputDefinition)
   ctx.uiConversation.userText.register(goalCommandReferenceRule)
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-goal: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'ui-goal: dictionaries')
 
   ctx.slots.inject('conversation.user.text.node', () => ctx.slots.register({
     name: 'conversation.user.text.node',

@@ -5,8 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { GuncatBrandMark, GuncatBrandName } from './GuncatBrand.tsx'
-import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
-
+import { zh } from './locales.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Guncat Work brand copy. */
@@ -22,7 +21,7 @@ export const inject = ['slots', 'locale']
  * @param ctx - Client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register('guncatBrand', { zh, en, ja, es, fr, de, ru, pt }), 'ui-guncat-brand: dictionaries')
+  ctx.effect(() => ctx.locale.register('guncatBrand', { zh }), 'ui-guncat-brand: dictionaries')
   ctx.slots.inject('sidebar.brand.mark', () =>
     ctx.slots.inject('sidebar.brand.name', function* () {
       yield ctx.slots.register({ name: 'sidebar.brand.mark' }, GuncatBrandMark)

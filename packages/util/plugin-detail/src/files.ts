@@ -6,7 +6,6 @@ import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { DetailFailureReason, NpmFileSource } from './types.ts'
 
-
 /** A read that must not fall back: the source exists but refused, failed, or exceeded a limit. */
 export class DetailFailure extends Error {
   /**

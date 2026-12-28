@@ -1,8 +1,8 @@
+import { zh } from './locales.ts'
 /** API key field: an editable draft, or a saved key shown read-only until its replace action. */
 import { useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { IconEditOutlineRegular, IconTrashOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
 const EYE_CONTOUR = 'M1.5 8C2.9 5.25 5.25 3.5 8 3.5C10.75 3.5 13.1 5.25 14.5 8C13.1 10.75 10.75 12.5 8 12.5C5.25 12.5 2.9 10.75 1.5 8Z'
@@ -27,7 +27,7 @@ interface ApiKeyInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
   /** Whether the draft fails validation. A failing draft stays in the input when focus leaves. */
   readonly invalid?: boolean
   /** Section copy, including the same reveal labels as SecretText. */
-  readonly t: (key: keyof typeof en) => string
+  readonly t: (key: keyof typeof zh) => string
 }
 
 /**

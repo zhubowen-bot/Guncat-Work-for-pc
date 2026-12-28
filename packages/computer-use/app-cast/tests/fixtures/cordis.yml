@@ -1,3 +1,0 @@
-- name: 'cordis:app-cast'
-  config:
-    frameRate: 24

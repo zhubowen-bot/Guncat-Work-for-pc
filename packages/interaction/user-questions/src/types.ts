@@ -46,9 +46,9 @@ export type AskUserQuestionIntent = {
   subject?: { name: string; icon?: string }
   /** Localized question and scope copy; fixed cards own reject, allow, and remember wording. Option labels stay answer values. */
   display?: {
-    question: { en: string; [locale: string]: string }
-    detail?: { en: string; [locale: string]: string }
-    approve?: { en: string; [locale: string]: string }
+    question: { zh: string; [locale: string]: string }
+    detail?: { zh: string; [locale: string]: string }
+    approve?: { zh: string; [locale: string]: string }
   }
 }
 

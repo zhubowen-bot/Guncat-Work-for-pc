@@ -16,7 +16,6 @@ export type ExecHostMarkProps =
   & InjectFace<ExecHostListFace>
   & PropsLocale<typeof NS>
 
-
 /**
  * What the shared Tooltip gives its anchor: the callback that takes the element it measures, and the handlers that
  * raise and withdraw its bubble.

@@ -176,7 +176,6 @@ export class FakeAdapter extends Adapter<FakeAdapterConfig, Record<string, Mode<
   // ---------------------------------------------------------------------------------------------------------------
   // Adapter contract
 
-
   resourceScope(target: Target, kind: ResourceKind): string {
     const { scope } = this.config
     if (typeof scope === 'function') return scope(target, kind)

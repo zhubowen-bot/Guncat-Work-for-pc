@@ -145,7 +145,6 @@ function resolveFlavor(runtime: PtcRuntime): RunCodeFlavor {
   return runtime.programFormat === 'function-body' ? TYPESCRIPT_FUNCTION_FLAVOR : TYPESCRIPT_FLAVOR
 }
 
-
 /**
  * Snapshot one binding call's argument as lossless JSON, then snapshot that
  * detached value again so dispatch and logging stay independent without

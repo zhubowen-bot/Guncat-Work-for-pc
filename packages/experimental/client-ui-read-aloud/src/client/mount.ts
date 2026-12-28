@@ -13,7 +13,7 @@ import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { ReadAloudAction, type ReadAloudActionInjected } from './ReadAloudAction.tsx'
 import { ReadAloudNotice, type ReadAloudNoticeInjected } from './ReadAloudNotice.tsx'
 import { ReadAloudSettings, type ReadAloudSettingsInjected } from './ReadAloudSettings.tsx'
-import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
+import { NS, zh } from './locales.ts'
 import { createPcmPlayer } from './player.ts'
 import { Reader } from './reader.ts'
 import { observeStatus } from './status.ts'
@@ -24,7 +24,7 @@ export const inject = ['remote', 'slots', 'locale']
 const BUNDLE = '@deepseek-ai/dsh-read-aloud-bundle'
 
 function registerUi(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }))
+  ctx.effect(() => ctx.locale.register(NS, { zh }))
   const status = observeStatus(ctx)
   ctx.effect(() => status.dispose)
   const reader = new Reader({

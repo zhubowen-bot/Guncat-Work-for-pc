@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "SQLite session search",
-    "description": "Search session history for any substring of titles, prompts, responses, thinking, and tool activity."
-  }
-}

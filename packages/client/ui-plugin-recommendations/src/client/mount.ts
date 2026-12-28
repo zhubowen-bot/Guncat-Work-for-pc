@@ -12,8 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-action-cards/client'
 import type {} from '@deepseek-ai/dsh-plugin-recommendations/remote'
 import { PluginCardBody, type CatalogDetails, type PluginCardServices } from './Card.tsx'
-import { de, en, es, fr, ja, pt, ru, zh, type RecommendationKey } from './locales.ts'
-
+import { zh, type RecommendationKey } from './locales.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { pluginRecommendations: RecommendationKey }
 }
@@ -28,7 +27,7 @@ export function apply(ctx: Context): void {
   // Catalog text by plugin name for this plugin lifetime: a revisited card renders it before its own lookup returns.
   const connection = ctx.get('connection') as ConnectionHandle
   const catalog = createSnapshotStore<Readonly<Record<string, CatalogDetails>>>({})
-  ctx.effect(() => ctx.locale.register('pluginRecommendations', { en, zh, ja, es, fr, de, ru, pt }), 'plugin-recommendations: locale')
+  ctx.effect(() => ctx.locale.register('pluginRecommendations', { zh }), 'plugin-recommendations: locale')
   const notice = createSnapshotStore<{ seq: number; key: Parameters<PluginCardServices['reportFailure']>[0] } | null>(null)
   const subscribeNotice = (listener: () => void) => notice.subscribe(listener)
   const readNotice = () => notice.getSnapshot()

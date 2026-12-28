@@ -39,7 +39,6 @@ function SubagentSwitcherIcon() {
   )
 }
 
-
 interface SwitcherProps extends InjectFace<SubagentCatalogInjected> {
   /** Parent Session whose direct catalog roots the tree. */
   rootSessionId: SessionId

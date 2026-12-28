@@ -20,7 +20,7 @@ export function selectApplicationApproval(pending: ComposerChainProps['pendingIn
 export type ApplicationApprovalProps = PropsRuntime<'conversation.composer'> & PropsRenderFactories & PropsLocale<'cuaPermissions'>
   & Pick<QuestionComposerProps, 'useQuestionCard'> & {
     matched: NonNullable<ReturnType<typeof selectApplicationApproval>>
-    resolveText: (text: { en: string; [locale: string]: string }) => string
+    resolveText: (text: { zh: string; [locale: string]: string }) => string
   }
 
 /**

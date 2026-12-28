@@ -185,7 +185,7 @@ export interface EscalationApprover<A = object, C = string> {
     toolName: string
     callId: C
     reason: string
-    displayReason?: { readonly en: string; readonly [locale: string]: string }
+    displayReason?: { readonly zh: string; readonly [locale: string]: string }
     signal?: AbortSignal
   }): Promise<EscalationOutcome>
 }

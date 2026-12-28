@@ -3,7 +3,6 @@ export * from './auth.ts'
 export * from './im.ts'
 export * from './contact.ts'
 
-
 export interface AppFeedNotify {
   /** 是否关闭通知 */
   close_notify?: boolean

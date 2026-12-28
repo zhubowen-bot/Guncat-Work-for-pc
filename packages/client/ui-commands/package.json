@@ -34,7 +34,9 @@
         "@deepseek-ai/dsh-client-input-trigger",
         "@deepseek-ai/dsh-client-ui-conversation"
       ],
-      "external": ["@deepseek-ai/dsh-client-commands/client"],
+      "external": [
+        "@deepseek-ai/dsh-client-commands/client"
+      ],
       "platform": "web"
     }
   },
@@ -52,7 +54,6 @@
     "@deepseek-ai/dsh-client-commands": "workspace:*",
     "@deepseek-ai/dsh-client-connection": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
     "@deepseek-ai/dsh-client-input-trigger": "workspace:*",

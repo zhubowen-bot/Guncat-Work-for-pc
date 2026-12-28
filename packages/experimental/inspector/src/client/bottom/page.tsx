@@ -17,7 +17,7 @@ import type { StallProfileSummary } from '../../shared/stalls.ts'
 import type { DevtoolsTabSlot } from '../contract.ts'
 import { bindInspectorKeyboard } from './keyboard.ts'
 import { InspectorResizeHandle } from './resize.tsx'
-import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
+import { zh } from './locales.ts'
 import css from './page.module.css'
 
 const ID = 'inspector.toggle' as ShortcutCommandId
@@ -260,7 +260,7 @@ export interface InspectorPageOptions {
 export function registerInspectorPage(ctx: Context, sourceId: InspectorSourceId, options: InspectorPageOptions): void {
   const query = new URLSearchParams({ disableLocaleInfoBar: 'true', clientSourceId: sourceId })
   const frontendUrl = `${options.frontendPath}?${query}`
-  ctx.effect(() => ctx.locale.register('inspectorPanel', { zh, en, ja, es, fr, de, ru, pt }))
+  ctx.effect(() => ctx.locale.register('inspectorPanel', { zh }))
   const t = ctx.locale.bind('inspectorPanel')
   ctx.slots.inject('shell.bottom', function* () {
     const panel = createSnapshotStore<PanelState>('unopened')

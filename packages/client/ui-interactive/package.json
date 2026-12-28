@@ -50,7 +50,6 @@
     "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-ui-session": "workspace:*",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@openuidev/react-headless": "0.20.8",
     "@openuidev/react-lang": "1.4.2",
     "@openuidev/react-ui": "0.20.8",

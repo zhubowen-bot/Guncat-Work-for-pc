@@ -13,7 +13,6 @@ import { shellQuote, windowsNodeCommand, type SshCommandResult } from '../openss
 import { downloadRipgrep, RIPGREP_TARBALL_MAX_BYTES, type RipgrepDownload } from './ripgrep.ts'
 import { SILENT_PROGRESS } from '../progress.ts'
 
-
 const metadataPrefix = '// dsh-exec-host-daemon '
 
 /** Wire protocol a daemon artifact speaks: both ends of a connection require an equal major. */

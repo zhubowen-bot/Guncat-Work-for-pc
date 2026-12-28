@@ -87,7 +87,6 @@ interface Fence {
   readonly option?: number
 }
 
-
 /**
  * Serve the runs posted to `port`, one at a time. Each run evaluates its source in a fresh `node:vm` context; the
  * worker compiles the source of each definition hash once. `exec` and origin calls become requests to the main thread;
@@ -136,7 +135,6 @@ export function runWorker(port: MessagePort): WorkerErrorHandlers {
     open: { paths: [0], flags: 1 },
     readFile: { paths: [0], option: 1 },
   }
-
 
   /**
    * `FileHandle` members that change a file through a handle opened without write access: `chmod`, `chown`, `utimes`,

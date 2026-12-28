@@ -6,12 +6,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { UploadPreference, type UploadSettings } from './upload-preference.ts'
 import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.tsx'
-import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
-
+import { zh } from './locales.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** API Session-log preference copy. */
-    'settings.sessionLog': keyof typeof en
+    'settings.sessionLog': keyof typeof zh
   }
 }
 
@@ -25,7 +24,7 @@ export const inject = ['slots', 'locale', 'configForms']
 export function apply(ctx: Context): void {
   const locale = 'settings.sessionLog'
   const namespace = 'session-log-deepseek'
-  ctx.effect(() => ctx.locale.register(locale, { en, zh, ja, es, fr, de, ru, pt }))
+  ctx.effect(() => ctx.locale.register(locale, { zh }))
   const form = ctx.configForms.get<UploadSettings>(namespace)
   const preference = new UploadPreference(form)
   const face = (): UploadInjected => ({

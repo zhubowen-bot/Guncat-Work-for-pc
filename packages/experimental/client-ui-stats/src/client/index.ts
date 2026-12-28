@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the standard Session props the slot component receives.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import { NS, zh } from './locales.ts'
 import type { LoadOlderResult, StatsSnapshot } from './stats-contract.ts'
 import { registerStatsDefinitions } from './stats-definition.ts'
 import { createStatsPreferences } from './stats-preferences.ts'
@@ -28,7 +28,6 @@ export type { StatsCall, StatsSnapshot, StatsStepMetrics, StatsTurnMetrics } fro
 
 /** Required services: the conversation slot and view registries, Session paging, and the locale service. */
 export const inject = ['slots', 'sessions', 'uiConversation', 'locale']
-
 
 /** Resolve once the Session window has opened or failed, or the caller cancels. */
 async function whenOpened(session: SessionFace, signal: AbortSignal): Promise<void> {
@@ -72,7 +71,7 @@ export function apply(ctx: Context): void {
   // Browser-wide table preferences: one handle for every Session and every
   // remount of the tab, persisted under a storage key that outlives both.
   const preferences = createStatsPreferences()
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, de, es, fr, pt, ru }), 'client-ui-stats: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'client-ui-stats: dictionaries')
   // Registration-time text (the tab label) reads through the bound translate as
   // a thunk, so it follows the active locale without re-registration.
   const t = ctx.locale.bind(NS)

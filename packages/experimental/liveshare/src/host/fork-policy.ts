@@ -11,7 +11,6 @@ import type { ViewerPluginAccess } from '../share-api-types.ts'
 import { sharedToolNames } from './shared-tools.ts'
 import type { ViewerPluginPolicy } from './viewer-capability-types.ts'
 
-
 /**
  * What a viewer may do with the shared Session.
  *
@@ -172,7 +171,6 @@ export const WRITE_FORK_CEILING: ForkCeiling = {
   allowedTools: sharedToolNames('write'),
   deniedCapabilities: READ_ONLY_FORK_CEILING.deniedCapabilities.filter(name => name !== 'write' && name !== 'edit'),
 }
-
 
 /**
  * Decide one fork request.

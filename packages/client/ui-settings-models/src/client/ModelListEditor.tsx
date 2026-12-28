@@ -1,3 +1,4 @@
+import { zh } from './locales.ts'
 /**
  * Discovers models using the current draft, including unsaved credentials. Preserve configured rows absent
  * from discovery and reject an empty picker confirmation because an empty list restores the built-in
@@ -14,7 +15,6 @@ import { formatCapacity, modelRowFailures, parseCapacity } from './DeepSeekModel
 import type { ModelsOperations } from './operations.ts'
 import type { DeepSeekModelDraft, ModelRowFailures } from './DeepSeekModelsEditor.tsx'
 import { FoldSection } from './FoldSection.tsx'
-import type { en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
 import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import { shownFailures, useModelRows } from './useModelRows.ts'
@@ -92,11 +92,11 @@ export interface ModelListEditorProps {
    * asking with a key the form has already refused spends a round trip to be
    * told what the field already says.
    */
-  probeBlocked?: keyof typeof en | undefined
+  probeBlocked?: keyof typeof zh | undefined
   /** The Host operations whose interrogation answers the fetch action. */
   operations: ModelsOperations
   /** Section copy. */
-  t: (key: keyof typeof en) => string
+  t: (key: keyof typeof zh) => string
   /** Disable every control (read-only deployment or a pending write). */
   disabled: boolean
   /**
@@ -160,7 +160,7 @@ function ModelRowItem({
   readonly reasoningLevels: readonly string[] | undefined
   readonly reasoningLevelsOnly: boolean | undefined
   readonly disabled: boolean
-  readonly t: (key: keyof typeof en) => string
+  readonly t: (key: keyof typeof zh) => string
   /** The drafted rows this row writes into. */
   readonly models: readonly ModelDraft[]
   /** Replace the drafted rows. */

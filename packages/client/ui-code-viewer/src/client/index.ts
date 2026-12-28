@@ -15,7 +15,7 @@ import { LazyCodeViewer } from './LazyCodeViewer.tsx'
 import type { CodeViewerInjected, CodeViewerInput, FindShortcut } from './LazyCodeViewer.tsx'
 import { codeKeyAction } from './keys.ts'
 import type { CodeKeyAction } from './keys.ts'
-import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
+import { zh } from './locales.ts'
 import type { CodeViewerLocaleKey } from './locales.ts'
 
 export type {
@@ -55,7 +55,7 @@ export const inject = ['slots', 'locale']
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-code-viewer: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'ui-code-viewer: dictionaries')
   const t = ctx.locale.bind(NS)
   // Action runners of the mounted editors, keyed by each editor's root element.
   const editors = new Map<Element, (action: CodeKeyAction) => void>()

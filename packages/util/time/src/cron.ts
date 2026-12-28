@@ -438,7 +438,6 @@ function latestCronOccurrence(
   return savedTarget
 }
 
-
 /** Parsed Cron value; expression and zone stay authoritative independently of any task. */
 export class Cron {
   private constructor(private readonly parsed: CronFields, readonly timeZone: string) {}

@@ -292,7 +292,6 @@ export function createViewerFork(input: ViewerForkDeps): ViewerFork {
     }
   }
 
-
   /**
  * Stable key for one fork attempt, so a retry lands on the same boundary instead of a new child.
  * @param shareId Share the fork came through.
@@ -415,7 +414,6 @@ export function createViewerFork(input: ViewerForkDeps): ViewerFork {
     const sessionId = result.value.sessionId
     return typeof sessionId === 'string' && sessionId !== '' ? sessionId : undefined
   }
-
 
   /**
  * Add the branch facts this reader was given to its own forks in one `session/list` answer.

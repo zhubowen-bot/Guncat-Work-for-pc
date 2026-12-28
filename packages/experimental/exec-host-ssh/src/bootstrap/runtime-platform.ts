@@ -162,8 +162,6 @@ function installerArguments(target: RuntimeTarget, operation: RuntimeOperation):
   ]
 }
 
-
-
 /**
  * Build a pre-Node command for the destination's shell. Cache files live in the trusted SSH user's home.
  * Cache reuse requires the supplied executable digest when available; a receipt alone, as for an archive-backed

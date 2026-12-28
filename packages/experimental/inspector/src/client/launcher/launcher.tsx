@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { StallProfileSummary } from '../../shared/stalls.ts'
-import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
+import { zh } from './locales.ts'
 import css from './launcher.module.css'
 
 const NS = 'inspectorLauncher'
@@ -314,7 +314,7 @@ function InspectorLauncher({ t, listCaptures, markViewed, openPanel, useUnread, 
  * @param openPanel - Entry-owned request that shows the bottom panel and, given a capture, loads it in Performance.
  */
 export function registerInspectorLauncher(ctx: Context, openPanel: (capture?: StallProfileSummary) => void): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }))
+  ctx.effect(() => ctx.locale.register(NS, { zh }))
   ctx.slots.inject('shell.overlay', () => {
     const unread = createSnapshotStore(0)
     let latest: readonly StallProfileSummary[] = []

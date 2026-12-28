@@ -1,3 +1,4 @@
+import { zh } from './locales.ts'
 /**
  * Curated editor for the direct DeepSeek adapter's advisory model catalog.
  * The settings layer replaces `models` as one array, so the parent supplies
@@ -9,7 +10,6 @@ import { useCallback } from 'react'
 import type { ReactNode } from 'react'
 import { AnimatedRows, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { FoldSection } from './FoldSection.tsx'
-import type { en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
 import { shownFailures, useModelRows } from './useModelRows.ts'
 import type { CapacityField, ModelRowOrder } from './useModelRows.ts'
@@ -66,7 +66,7 @@ export function formatCapacity(value: number): string {
 function capacityPlaceholder(
   field: CapacityField,
   fallback: number | undefined,
-  t: (key: keyof typeof en) => string,
+  t: (key: keyof typeof zh) => string,
 ): string {
   if (fallback !== undefined) return formatCapacity(fallback)
   if (field === 'contextWindow') return t('contextWindowPlaceholder')
@@ -155,7 +155,7 @@ export interface DeepSeekModelsEditorProps {
   /** Fallback output cap used when a row omits its exact value. */
   defaultMaxTokens: number | undefined
   /** Section copy. */
-  t: (key: keyof typeof en) => string
+  t: (key: keyof typeof zh) => string
   /** Disable every mutation. */
   disabled: boolean
   /** Count of the card's refused saves; each one marks the fields that fail on their rows. */
@@ -179,7 +179,7 @@ function CatalogRow({
   /** The row's failures the last refused save marked. */
   readonly failures: ModelRowFailures
   readonly disabled: boolean
-  readonly t: (key: keyof typeof en) => string
+  readonly t: (key: keyof typeof zh) => string
   readonly defaultContextWindow: number | undefined
   readonly defaultMaxTokens: number | undefined
   /** The drafted rows this row writes into. */

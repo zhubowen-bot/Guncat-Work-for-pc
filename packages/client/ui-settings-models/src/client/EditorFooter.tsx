@@ -1,3 +1,4 @@
+import { zh } from './locales.ts'
 /**
  * Keeps provider validation notes beside the sticky action row. The card controls submission. Only a
  * pending write may disable cancellation, even for a read-only card.
@@ -6,23 +7,22 @@
  */
 
 import type { ReactNode } from 'react'
-import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
 /** Props of {@link EditorFooter}. */
 export interface EditorFooterProps {
   /** Localizer for the row's own labels. */
-  t: (key: keyof typeof en) => string
+  t: (key: keyof typeof zh) => string
   /** Whether a commit is in flight; holds Cancel and swaps the commit label. */
   busy: boolean
   /** Whether the commit is refused, as judged by the owning card. */
   submitDisabled: boolean
   /** Commit label while idle. */
-  submitLabelKey: keyof typeof en
+  submitLabelKey: keyof typeof zh
   /** Commit label while a commit is in flight. */
-  submitBusyLabelKey: keyof typeof en
+  submitBusyLabelKey: keyof typeof zh
   /** Dismiss label; defaults to the settings editor copy. */
-  cancelLabelKey?: keyof typeof en
+  cancelLabelKey?: keyof typeof zh
   /** Dismiss the card without committing. */
   onCancel: () => void
   /** Run the card's commit. */

@@ -179,7 +179,6 @@ export function createViewerDispatch(input: ViewerDispatchDeps): ViewerDispatch 
   const sessionsOf = (shareId: string): readonly string[] | undefined => deps.sharedSessionIds(shareId)
   const uploads = createViewerUploads(deps.upload)
 
-
   const dispatch = async (
     path: string,
     body: unknown,
@@ -858,7 +857,6 @@ export function createViewerDispatch(input: ViewerDispatchDeps): ViewerDispatch 
     return answer
   }
 
-
   return {
     answer,
     dispatchCall: dispatch,
@@ -883,7 +881,6 @@ export function createViewerDispatch(input: ViewerDispatchDeps): ViewerDispatch 
 function emptyViewerUplink(): AsyncIterable<unknown> {
   return (async function* () {})()
 }
-
 
 /** Wait for one owned pull, bounded by time or cancellation, and always release its timer. */
 async function pollStream(
@@ -911,7 +908,6 @@ async function pollStream(
     signal?.removeEventListener('abort', abort)
   }
 }
-
 
 /**
  * Exact top-level files of the owner's served page the owner answers.

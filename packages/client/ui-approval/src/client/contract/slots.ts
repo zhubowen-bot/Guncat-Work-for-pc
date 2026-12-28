@@ -67,7 +67,7 @@ export interface ApprovalPresentationRequest {
   /** Human-readable reason supplied by the requester. */
   readonly reason?: string
   /** Localized presentation copy; the audit reason remains unchanged. */
-  readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  readonly displayReason?: { readonly zh: string; readonly [locale: string]: string }
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }

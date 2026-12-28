@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-worktree/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult, TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorktreeUiState } from '../types.ts'
-import { de, en, es, fr, ja, NS, pt, ru, zh, type WorktreeUiKey } from './locales.ts'
+import { NS, zh, type WorktreeUiKey } from './locales.ts'
 import { createWorktreeNotices } from './notices.ts'
 import { SessionHoverWorktree } from './SessionListWorktree.tsx'
 import { createWorktreeSource, type WorktreeSource, type WorktreeStream } from './source.ts'
@@ -42,7 +42,7 @@ const HOST_BUNDLE = '@deepseek-ai/dsh-experimental-forge-bundle'
 const WORKTREE_ENTRY = 'worktree'
 
 function registerUi(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'worktree-ui: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh }), 'worktree-ui: dictionaries')
   const t = ctx.locale.bind(NS)
   const notices = createWorktreeNotices()
   const lifetime = new AbortController()

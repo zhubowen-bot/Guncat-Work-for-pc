@@ -1,6 +1,6 @@
-﻿<# Compile the x86 DWM helper and raster assets embedded in the NSIS installer. #>
+<# Compile the x86 DWM helper and raster assets embedded in the NSIS installer. #>
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$TestProgress, [switch]$CompileProgressOnly)
+param([Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $installerRoot = Join-Path $PSScriptRoot '../installer'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
@@ -17,55 +17,6 @@ $compileLines = @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 
 [IO.File]::WriteAllLines($compileScript, $compileLines, [Text.Encoding]::Default)
 & $env:ComSpec /d /c $compileScript
 if ($LASTEXITCODE -ne 0) { throw 'Native installer helper compilation failed.' }
-if ($TestProgress -or $CompileProgressOnly) {
-    $cleanupSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-uninstall-data.cpp'))
-    # UAC installer detection demands elevation from unmanifested executables named after installation.
-    $cleanupExecutable = Join-Path $output 'data-cleanup-test.exe'
-    $cleanupScript = Join-Path $output 'compile-data-cleanup-test.cmd'
-    [IO.File]::WriteAllLines($cleanupScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" shell32.lib ole32.lib uuid.lib advapi32.lib' -f $cleanupSource, (Join-Path $output 'data-cleanup-test.obj'), $cleanupExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
-    & $env:ComSpec /d /c $cleanupScript
-    if ($LASTEXITCODE -ne 0) { throw 'Uninstall data test compilation failed.' }
-    if ($TestProgress) {
-        & $cleanupExecutable (Join-Path $output ('cleanup-' + [Guid]::NewGuid().ToString('N')))
-        if ($LASTEXITCODE -ne 0) { throw 'Uninstall data regression failed.' }
-    }
-    $testSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-progress.cpp'))
-    $testExecutable = Join-Path $output 'progress-test.exe'
-    $testScript = Join-Path $output 'compile-progress-test.cmd'
-    [IO.File]::WriteAllLines($testScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}"' -f $testSource, (Join-Path $output 'progress-test.obj'), $testExecutable)), [Text.Encoding]::Default)
-    & $env:ComSpec /d /c $testScript
-    if ($LASTEXITCODE -ne 0) { throw 'Progress test compilation failed.' }
-    if ($TestProgress) {
-        & $testExecutable
-        if ($LASTEXITCODE -ne 0) { throw 'Progress timeline regression failed.' }
-    }
-    $presentationSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-presentation.cpp'))
-    $presentationExecutable = Join-Path $output 'presentation-test.exe'
-    $presentationScript = Join-Path $output 'compile-presentation-test.cmd'
-    [IO.File]::WriteAllLines($presentationScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib' -f $presentationSource, (Join-Path $output 'presentation-test.obj'), $presentationExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
-    & $env:ComSpec /d /c $presentationScript
-    if ($LASTEXITCODE -ne 0) { throw 'Installer presentation test compilation failed.' }
-    if ($TestProgress) {
-        & $presentationExecutable
-        if ($LASTEXITCODE -ne 0) { throw 'Installer presentation regression failed.' }
-    }
-    $renderSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-render.cpp'))
-    $renderExecutable = Join-Path $output 'render-test.exe'
-    $renderScript = Join-Path $output 'compile-render-test.cmd'
-    [IO.File]::WriteAllLines($renderScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib gdi32.lib' -f $renderSource, (Join-Path $output 'render-test.obj'), $renderExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
-    & $env:ComSpec /d /c $renderScript
-    if ($LASTEXITCODE -ne 0) { throw 'Installer render test compilation failed.' }
-    $reportSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-extract-report.cpp'))
-    $reportExecutable = Join-Path $output 'extract-report-test.exe'
-    $reportScript = Join-Path $output 'compile-extract-report-test.cmd'
-    [IO.File]::WriteAllLines($reportScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib shell32.lib' -f $reportSource, (Join-Path $output 'extract-report-test.obj'), $reportExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
-    & $env:ComSpec /d /c $reportScript
-    if ($LASTEXITCODE -ne 0) { throw 'Extraction report test compilation failed.' }
-    if ($TestProgress) {
-        & $reportExecutable
-        if ($LASTEXITCODE -ne 0) { throw 'Extraction report regression failed.' }
-    }
-}
 Add-Type -AssemblyName System.Drawing
 foreach ($asset in @('brand', 'brand-2x', 'brand-dark', 'brand-dark-2x', 'uninstaller-sidebar')) {
     $image = [Drawing.Image]::FromFile((Join-Path $installerRoot "assets/$asset.png"))

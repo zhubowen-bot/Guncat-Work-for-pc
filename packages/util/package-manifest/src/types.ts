@@ -40,8 +40,8 @@ export interface DshManifest {
   client?: DshClientManifest
 }
 
-/** Literal text or translations indexed by lowercase language id, with a required English fallback. */
-export type LocalizedText = string | { readonly en: string; readonly [locale: string]: string }
+/** Literal text or translations indexed by lowercase language id, with a required Chinese fallback. */
+export type LocalizedText = string | { readonly zh: string; readonly [locale: string]: string }
 
 /** Validated plugin display fields and diagnostics from exported locales, manifests, or icon files. */
 export interface PluginLocalizedMeta {
