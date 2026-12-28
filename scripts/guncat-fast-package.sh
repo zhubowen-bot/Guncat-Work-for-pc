@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Guncat Work 最简打包（Windows x64 自用）：复用已有缓存，只同步已编译产物、重封运行时清单、直接 electron-builder。
-# 不跑 package-target.ts / 构建门禁 / 无头 / 冒烟 / 测试。用法：bash scripts/guncat-fast-package.sh [--prepare-only]
+# 不跑 package-target.ts / 构建门禁 / 无头 / 冒烟 / 测试。用法：bash scripts/guncat-fast-package.sh
 set -euo pipefail
 
-MODE="${1:-package}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STAGED="$ROOT/apps/desktop/.desktop-build/targets/win-x64/dsh"
 ART_DIR="$ROOT/apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts"
@@ -56,11 +55,6 @@ const old = JSON.parse(readFileSync(staged + "/desktop-runtime.json", "utf8"));
 const v = await tree.writeDesktopRuntimeAsync(staged, old.release, old.sharedPackages.map(e => e.name), { platform: "win32", arch: "x64" });
 console.log("resealed files=" + v.files.length);
 '
-
-if [ "$MODE" = "--prepare-only" ]; then
-  echo "prepare-only 完成：已同步并重封哈希，未生成安装包。"
-  exit 0
-fi
 
 echo "[3/4] electron-builder 直接出安装包（不跑 package-target 全量门禁）..."
 export DSH_DESKTOP_APP_ID="${DSH_DESKTOP_APP_ID:-com.guncat.work}"

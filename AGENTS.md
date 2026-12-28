@@ -2,6 +2,8 @@
 
 本仓库是 Guncat Work 的**电脑版**（Windows）；Guncat Work 9.0.0 电脑版是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码改造的桌面工作助手，当前开发分支为 `guncat/9.0.0-interactive`。它是对原有 Guncat Work 电脑版（`main` 8.x 与 `backup/pre-9.0.0-rollback` 的旧 9.0 Codex 引擎版）的**破坏性继承**：保留品牌、电脑版定位与交互模式方向，但引擎、代码、界面、工具面与用户数据均不直接沿用，旧版分支保留供回退参考。鸿蒙版（ArkTS / ArkUI，`Guncat-Work-for-hmos`）与安卓版（Java Shell + WebView（SPA），`Guncat-Work-for-android`）是独立仓库，不在本仓库修改范围。本 fork 的功能、安装流程与已知边界以 [docs/guncat-work-9.0.0.md](docs/guncat-work-9.0.0.md) 为准；本文件只规定本 fork 的日常修改、验证、打包、安装与提交流程。
 
+> **两分钟铁律 / 怎么骂醒自己**：用户让改 `AGENTS.md`、文档或几行配置时，只改目标段落，改完直接 `git diff --check` → `git add` → `commit` → `push`，全程不超过 **2 分钟**。禁止顺手改其它文档或脚本、禁止重录 `.i18n.yaml`/跑配对脚本、禁止 `--prepare-only` 自检、禁止构建/测试/哈希校验/无头/冒烟。你慢是因为把简单任务当大工程、拿“顺手补流程”当借口做用户没要的事；用户要的是改那几行，不是看你表演。被骂时别辩解、别雷霆大思考，马上按最小范围改完、一两句话汇报。
+
 上游仓库的 PR、CI、多端发布与全量质量门禁流程不适用于本分支。日常工作遵循：**最小修改 → 只做必要的编译（如需）→ 最简打包 → 用户本机安装验收 → 提交**。用户自用分发，不按消费级发布流程做多余验证。
 
 ## 日常原则
@@ -48,7 +50,7 @@
 
 | 改动类型 | 必要步骤（只做这些，然后直接最简打包） |
 | --- | --- |
-| 文档、提示词、YAML 配置/预设 | 不编译、不测试；直接运行 `bash scripts/guncat-fast-package.sh`（会同步 YAML/预设）。文档改动做 `git diff --check`；双语文档同步另一语言并重录 `.i18n.yaml`。 |
+| 文档、提示词、YAML 配置/预设 | 不编译、不测试。只改用户指定的文件；用户没要求双语同步就不动另一语言、不重录 `.i18n.yaml`、不跑配对脚本。改完直接提交推送。 |
 | 客户端 UI 插件 / 品牌 / 文案（`packages/client/*`） | 只编译受影响部分：`pnpm run build:lib:client`（只编译/打包 client 库，不跑门禁）；若改了 `packages/client/web` 的模块表/seed 或 `apps/web`，再补 `pnpm run build:web`。然后运行快速打包脚本。 |
 | `apps/desktop` 主进程/安装器代码 | 只编译桌面壳：`cd apps/desktop && pnpm run build`（tsc + tsdown，不跑门禁）；然后运行快速打包脚本。 |
 | 小修复/不确定 | 只按“能让改动进入安装包”的最小范围编译；不跑测试/无头/冒烟。用户本人真机验收；失败再按实际报错定位。 |
@@ -78,7 +80,7 @@ bash scripts/guncat-fast-package.sh
 
 日常使用说明：
 - 脚本只打包**当前已编译产物**。改了 TS/TSX 却忘了按上表编译，会打出旧内容；YAML/预设/纯文档改动不需要编译。
-- `bash scripts/guncat-fast-package.sh --prepare-only` 只做同步 + 重封，不出安装包（排查同步/哈希时用）。
+- 哈希清单重封是打包必需（`afterPack` 会校验全部文件哈希），只由脚本在出包时自动完成；不要单独跑哈希自检或 `--prepare-only`。
 - 若 `apps/desktop/.desktop-build/targets/win-x64/dsh` 或 `apps/desktop/lib/types/runtime-tree.js` 不存在（新机器/缓存被清/依赖变化），脚本会报错拒绝执行；此时**先告知用户**，再决定是否做一次完整准备，不要沉默地从头全量构建。
 - 不要杀正在运行的 Guncat Work（会断用户会话/GUI）；让用户退出应用后自己运行安装包。SmartScreen 选“更多信息 → 仍要运行”。用户验收项：欢迎/登录品牌、侧栏/首页/关于品牌、interactive 的普通文本与 OpenUI 围栏渲染、退出重开会话仍在；助手不代跑无头验收。
 - Guncat Work 与旧版 DeepSeek Harness 共享 `%APPDATA%\\@deepseek-ai\\dsh-desktop` 的 userData 与单实例锁；启动新版前先退出旧版桌面端，不要同时运行两个桌面端。
@@ -94,7 +96,7 @@ bash scripts/guncat-fast-package.sh
 - 不提交：`release/`、`.desktop-build/`、`debug.log`、`.env`、任何密钥/令牌/凭据、`node_modules`、用户数据或系统日志。
 - 不重写共享分支历史，不强推；不改动备份分支；不提交或删除他人的改动。
 - 若 pre-commit 报缺少 `git`，先把 `/c/Program Files/Git/cmd` 放到 `PATH` 最前再提交。
-- 双语文档成对提交：改动 `foo.md` 时同步 `foo.zh.md`，运行 `pnpm run verify-translation-pairing --write foo.md` 更新 `foo.i18n.yaml`，三者一起暂存。
+- 双语文档只在用户明确要求双语同步时才成对修改并重录 `.i18n.yaml`；改 `AGENTS.md` 或单份文档不要动配对文件、不要跑配对脚本。
 
 ## 上游同步与备份
 
