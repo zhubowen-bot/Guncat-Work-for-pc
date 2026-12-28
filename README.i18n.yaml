@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /guncat-work-desktop:
-  en: 21c0857694948e0f
-  zh: 3e71d3597271af13
+  en: 1f35846a5062673b
+  zh: 5e33bd5fa857a60f
 /guncat-work-desktop/highlights:
   en: 75ad8b183fed84ba
   zh: 27bcaddc7ac2492c

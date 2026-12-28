@@ -2,6 +2,11 @@
 
 [English](README.md) | 中文
 
+> **关于这个仓库**：这里是 Guncat Work 的**电脑版**（Windows）。本分支 `guncat/9.0.0-interactive` 是对原有 Guncat Work 电脑版的**破坏性继承**：保留 Guncat Work 品牌、电脑版定位与交互模式方向，但从 9.0 起底层改用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码重构，不再沿用旧电脑版（8.x 自研引擎与旧 9.0 Codex 引擎版）的引擎、代码、界面实现与工具面；旧版用户配置和数据也不会自动迁移（旧版数据位于 `%APPDATA%\guncat-work`，新版使用 `%APPDATA%\@deepseek-ai\dsh-desktop`），不要把它当作旧版的直接兼容升级。旧版代码保留在 `main`（8.x）与 `backup/pre-9.0.0-rollback`（Codex 9.0）分支供回退参考。
+>
+> 鸿蒙版见 [Guncat Work（鸿蒙版）](https://github.com/zhubowen-bot/Guncat-Work-for-hmos)（ArkTS / ArkUI）。
+>
+> 安卓版见 [Guncat Work（安卓版）](https://github.com/zhubowen-bot/Guncat-Work-for-android)（Java Shell + WebView（SPA））。
 Guncat Work 9.0.0 电脑版（Windows x64）是 Guncat Work 的电脑版，基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码（基线 `0.4.0-rc.1`，提交 `a27af8b272`）改造。它保留插件化的 Cordis 架构、会话、工具、权限与模型供应商，并加入交互模式、OpenUI Lang 界面渲染与 Guncat Work 品牌。上游的 `dsh web` 入口保留在仓库中用于开发调试；本分支的交付目标是 Windows 电脑版应用。
 
 当前分支为 `guncat/9.0.0-interactive`。相对上游的改动、安装流程与已知边界见 [Guncat Work 9.0.0](docs/guncat-work-9.0.0.zh.md)。

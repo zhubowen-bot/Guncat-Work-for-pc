@@ -2,6 +2,11 @@
 
 English | [中文](README.zh.md)
 
+> **About this repository:** This is the **desktop edition** of Guncat Work for Windows. Branch `guncat/9.0.0-interactive` is a **breaking inheritance** of the original Guncat Work desktop edition: it keeps the Guncat Work brand, desktop positioning, and interactive-mode direction, but starting with 9.0 it is rebuilt on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) upstream source and does not carry forward the old desktop engine, codebase, UI implementation, or tool surface (both the 8.x self-developed engine and the old 9.0 Codex-engine line). User configuration and data are not migrated automatically either (old data lived under `%APPDATA%\guncat-work`; the new edition uses `%APPDATA%\@deepseek-ai\dsh-desktop`), so do not treat it as a drop-in compatible upgrade of the old desktop release. The old code remains on `main` (8.x) and `backup/pre-9.0.0-rollback` (Codex 9.0) for rollback reference.
+>
+> HarmonyOS edition: [Guncat Work (HarmonyOS)](https://github.com/zhubowen-bot/Guncat-Work-for-hmos) (ArkTS / ArkUI).
+>
+> Android edition: [Guncat Work (Android)](https://github.com/zhubowen-bot/Guncat-Work-for-android) (Java Shell + WebView (SPA)).
 Guncat Work 9.0.0 Desktop (Windows x64) is the desktop edition of Guncat Work, built from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) upstream source (baseline `0.4.0-rc.1`, commit `a27af8b272`). It keeps the plugin-based Cordis architecture, sessions, tools, permissions, and model providers, and adds an interactive mode, OpenUI Lang interface rendering, and the Guncat Work brand. Upstream's `dsh web` entry remains in the repository for development and debugging; the deliverable of this branch is the Windows desktop app.
 
 This branch is `guncat/9.0.0-interactive`. For changes relative to upstream, installation steps, and known limits, see [Guncat Work 9.0.0](docs/guncat-work-9.0.0.md).
