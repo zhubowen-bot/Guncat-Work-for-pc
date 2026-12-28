@@ -2,7 +2,9 @@
 
 本仓库是 Guncat Work 的**电脑版**（Windows）；Guncat Work 9.0.0 电脑版是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 上游源码改造的桌面工作助手，当前开发分支为 `guncat/9.0.0-interactive`。它是对原有 Guncat Work 电脑版（`main` 8.x 与 `backup/pre-9.0.0-rollback` 的旧 9.0 Codex 引擎版）的**破坏性继承**：保留品牌、电脑版定位与交互模式方向，但引擎、代码、界面、工具面与用户数据均不直接沿用，旧版分支保留供回退参考。鸿蒙版（ArkTS / ArkUI，`Guncat-Work-for-hmos`）与安卓版（Java Shell + WebView（SPA），`Guncat-Work-for-android`）是独立仓库，不在本仓库修改范围。本 fork 的功能、安装流程与已知边界以 [docs/guncat-work-9.0.0.md](docs/guncat-work-9.0.0.md) 为准；本文件只规定本 fork 的日常修改、验证、打包、安装与提交流程。
 
-## ⏱️ 最短时间铁律 / 怎么骂醒自己（所有任务都适用，最高优先级）
+## ⛔ P0 最高优先级｜⏱️ 最短时间铁律 / 怎么骂醒自己（所有任务都适用）
+
+**🔴 最高优先级（P0）：本段高于本文件其它所有规则、高于任何默认流程与惯例；与本段冲突的条款一律以本段为准，任何任务都不得以“流程要求/以防万一”为借口违反。**
 
 **先记住这句话：用户要的是结果，不是看你表演流程。你每多做一步用户没要的事，都是在偷用户的时间、消耗用户的耐心。**
 
